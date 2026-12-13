@@ -1,0 +1,56 @@
+name: 連線測試
+
+# 只能手動執行：測試 GitHub 主機連不連得到各影城網站，
+# 結果列在執行頁面的 Summary，抓到的網頁存到 probe-results 分支（不影響 App）
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 測試各影城網站
+        run: |
+          mkdir -p probe
+          echo "| 網站 | 結果 | HTTP | 大小 | 說明 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          while read -r name url; do
+            [ -z "$name" ] && continue
+            out=$(curl -sSL -m 30 -A "Mozilla/5.0" -o "probe/$name.html" \
+              -w "%{http_code} %{size_download} %{url_effective}" "$url" 2> "probe/$name.err") || true
+            code=$(echo "$out" | cut -d' ' -f1)
+            size=$(echo "$out" | cut -d' ' -f2)
+            final=$(echo "$out" | cut -d' ' -f3)
+            err=$(tr '\n' ' ' < "probe/$name.err" | head -c 150)
+            if [ "${code:-000}" -ge 200 ] 2>/dev/null && [ "$code" -lt 400 ] && [ "${size:-0}" -gt 1000 ]; then ok="✅ 連得上"; else ok="❌ 連不上"; fi
+            echo "$name $ok HTTP=$code size=$size final=$final $err"
+            echo "| $name | $ok | ${code:-} | ${size:-0} | ${err:-$final} |" >> "$GITHUB_STEP_SUMMARY"
+            sleep 1
+          done <<'EOF'
+          威秀 https://www.vscinemas.com.tw/ShowTimes/
+          新光 https://www.skcinemas.com/sessions
+          王牌 https://www.acecinema.com.tw/movie/all
+          親親 http://www.ccmovie.com.tw/showtime.html
+          in89 https://www.in89cinemax.com/film_list.aspx?TheaterId=15
+          ezding https://www.ezding.com.tw/cinemabooking?cinemaid=9fa318f9c99f4f6987a46efc5e3f50f2
+          日日新 https://srm.com.tw/product.php?_path=product_showtimes
+          全球 https://www.ucc-cinema.com.tw/product.html
+          時代 https://www.timescinema.com.tw/times.php
+          開眼 https://www.atmovies.com.tw/showtime/a04/
+          EOF
+
+      - name: 把抓到的網頁存到 probe-results 分支
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd probe
+          git init -q
+          git checkout -q -b probe-results
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "連線測試結果 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" probe-results
