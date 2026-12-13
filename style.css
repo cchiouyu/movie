@@ -256,3 +256,17 @@ main { padding: 4px 12px calc(96px + env(safe-area-inset-bottom)); min-height: 1
 }
 .st-link .t { color: var(--yellow) !important; font-weight: 600; }
 .st-link { width: 100%; text-align: left; }
+
+/* ===== 分享設定 ===== */
+.sync-panel { margin-top: 10px; }
+.row.check { cursor: pointer; }
+.row.check input { width: 20px; height: 20px; accent-color: var(--blue); margin: 0; }
+.row.check.disabled { opacity: .45; }
+.qr {
+  background: #fff; border-radius: 16px; padding: 10px; margin: 14px auto 0;
+  width: 260px; min-height: 260px; display: grid; place-items: center; text-align: center;
+}
+.qr svg { width: 100%; height: auto; display: block; }
+.sync-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sync-btns .btn { flex: 1 1 30%; padding: 10px 8px; font-size: 14px; }
+textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }

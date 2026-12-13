@@ -698,6 +698,7 @@ function renderStSheet() {
 }
 
 document.addEventListener('change', e => {
+  if (e.target.dataset.shareOpt) { shareOpts[e.target.dataset.shareOpt] = e.target.checked; renderShareBox(); return; }
   if (e.target.id === 'st-th') { ST.th = e.target.value; renderStSheet(); }
 });
 // 每分鐘更新「已開演」「幾分鐘後」
@@ -733,6 +734,13 @@ function openSettings() {
 
       <div id="cinema-mgr">${renderCinemas()}</div>
 
+      <div class="section-label">在其他手機使用</div>
+      <div class="list">
+        <button class="row" style="width:100%;text-align:left" data-action="share-open"><span class="t grow">分享設定到其他手機</span><span class="chev">›</span></button>
+        <button class="row" style="width:100%;text-align:left" data-action="import-open"><span class="t grow">從其他手機匯入</span><span class="chev">›</span></button>
+      </div>
+      <div id="sync-box"></div>
+
       <div class="section-label">資料</div>
       <div class="list">
         <button class="row" style="width:100%;text-align:left" data-action="clear-favs"><span class="t" style="color:var(--red)">清除所有收藏</span></button>
@@ -762,6 +770,192 @@ async function saveKey(value) {
     if (e.message === 'BAD_KEY' && prev) localStorage.setItem(LS.key, prev);
   }
 }
+/* ===== 分享設定到其他手機 ===== */
+const SETUP_PREFIX = '#setup=';
+const QR_MAX = 2300; // 超過就不產生 QR Code（太密手機掃不到）
+const shareOpts = { k: true, c: true, f: true };
+
+function b64urlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(code) {
+  const b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function makeSetupCode() {
+  const p = { v: 1 };
+  if (shareOpts.k && getKey()) p.k = getKey();
+  // 精簡格式讓 QR Code 小一點：預設影城只傳代號（常去加 *），自訂影城傳 [名稱, 網址, 常去]
+  if (shareOpts.c && localStorage.getItem(LS.cinemas)) {
+    p.c = getCinemas().map(c => {
+      const d = DEFAULT_CINEMAS.find(x => x.id === c.id && x.name === c.name && x.url === c.url);
+      return d ? c.id + (c.fav ? '*' : '') : [c.name, c.url, c.fav ? 1 : 0];
+    });
+  }
+  if (shareOpts.f && getFavs().length) p.f = getFavs().map(m => [m.id, m.title, m.poster_path || '', m.release_date || '']);
+  return b64urlEncode(JSON.stringify(p));
+}
+function setupLink(code) {
+  return location.origin + location.pathname + SETUP_PREFIX + code;
+}
+// 接受整個連結或只有設定碼
+function parseSetup(text) {
+  let code = String(text || '').trim();
+  const i = code.indexOf(SETUP_PREFIX);
+  if (i >= 0) code = code.slice(i + SETUP_PREFIX.length);
+  code = code.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!code) return null;
+  try {
+    const p = JSON.parse(b64urlDecode(code));
+    if (!p || p.v !== 1) return null;
+    if (p.k != null && typeof p.k !== 'string') return null;
+    if (p.c != null && !Array.isArray(p.c)) return null;
+    if (p.f != null && !Array.isArray(p.f)) return null;
+    return p;
+  } catch { return null; }
+}
+function setupSummary(p) {
+  const lines = [];
+  if (p.k) lines.push('・TMDB 金鑰（取代目前的）');
+  if (p.c) lines.push(`・${p.c.length} 間影城連結，${p.c.filter(c => typeof c === 'string' ? c.endsWith('*') : c?.[2]).length} 間常去（取代目前的）`);
+  if (p.f) lines.push(`・${p.f.length} 部收藏（加進目前的收藏）`);
+  return lines;
+}
+function applySetup(p) {
+  if (p.k) localStorage.setItem(LS.key, p.k.trim());
+  if (p.c) {
+    const clean = [];
+    p.c.forEach((c, i) => {
+      if (typeof c === 'string') {
+        const d = DEFAULT_CINEMAS.find(x => x.id === c.replace(/\*$/, ''));
+        if (d) clean.push({ ...d, fav: c.endsWith('*') });
+      } else if (Array.isArray(c) && typeof c[0] === 'string' && safeUrl(c[1])) {
+        clean.push({ id: 'c' + Date.now() + i, name: c[0].slice(0, 40), url: safeUrl(c[1]), fav: !!c[2] });
+      }
+    });
+    setCinemas(clean);
+  }
+  if (p.f) {
+    const favs = getFavs();
+    const have = new Set(favs.map(f => f.id));
+    for (const m of p.f) {
+      if (!Array.isArray(m)) continue;
+      const [id, title, poster, date] = m;
+      if (Number.isInteger(id) && typeof title === 'string' && !have.has(id)) {
+        favs.push({ id, title, poster_path: typeof poster === 'string' && poster ? poster : null,
+          release_date: typeof date === 'string' ? date : '', vote_average: 0 });
+        have.add(id);
+      }
+    }
+    save(LS.favs, favs);
+  }
+  resetLists();
+  refreshCinemas();
+}
+function confirmImport(p) {
+  const lines = setupSummary(p);
+  if (!lines.length) { alert('這個設定碼裡沒有任何設定'); return false; }
+  if (!confirm('要匯入這些設定嗎？\n\n' + lines.join('\n'))) return false;
+  applySetup(p);
+  return true;
+}
+
+let qrLib;
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  return qrLib ||= new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/qrcode.js';
+    sc.onload = ok;
+    sc.onerror = () => { qrLib = null; fail(new Error('QR')); };
+    document.head.appendChild(sc);
+  });
+}
+
+async function renderShareBox() {
+  const box = $('#sync-box');
+  if (!box) return;
+  const hasKey = !!getKey();
+  const hasC = !!localStorage.getItem(LS.cinemas);
+  const nFav = getFavs().length;
+  const opt = (k, label, enabled) => `<label class="row check ${enabled ? '' : 'disabled'}">
+      <input type="checkbox" data-share-opt="${k}" ${shareOpts[k] && enabled ? 'checked' : ''} ${enabled ? '' : 'disabled'}>
+      <span class="grow t">${label}</span></label>`;
+  const code = makeSetupCode();
+  const link = setupLink(code);
+  const empty = code === b64urlEncode('{"v":1}');
+  box.innerHTML = `<div class="sync-panel">
+      <div class="list">
+        ${opt('k', hasKey ? 'TMDB 金鑰' : 'TMDB 金鑰（尚未設定）', hasKey)}
+        ${opt('c', hasC ? '影城連結與常去影城' : '影城連結（沒有改過，不用分享）', hasC)}
+        ${opt('f', `收藏（${nFav} 部）`, nFav > 0)}
+      </div>
+      ${empty ? '<p class="hint">沒有可以分享的設定。</p>' : `
+      <div class="qr" id="qr">${link.length > QR_MAX ? '<p class="hint" style="color:#333">內容太多，無法產生 QR Code。<br>可以取消勾選收藏，或改用下面的連結、設定碼。</p>' : '<div class="spinner" style="margin:60px auto"></div>'}</div>
+      <p class="hint" style="text-align:center">另一支手機用相機掃描，會用 Safari 開啟並匯入</p>
+      <div class="sync-btns">
+        <button class="btn secondary" data-action="copy" data-text="${esc(link)}">複製連結</button>
+        <button class="btn secondary" data-action="copy" data-text="${esc(code)}">複製設定碼</button>
+        ${navigator.share ? `<button class="btn" data-action="share-link" data-text="${esc(link)}">分享…</button>` : ''}
+      </div>
+      <p class="hint">
+        <b>已經把 App 加到主畫面的手機：</b>主畫面 App 和 Safari 的資料是分開的，請複製「設定碼」，在那支手機的 App 裡打開設定 →「從其他手機匯入」貼上。<br>
+        ⚠️ 內含你的 TMDB 金鑰，只傳給自己或信任的人。
+      </p>`}
+    </div>`;
+  if (!empty && link.length <= QR_MAX) {
+    try {
+      await loadQrLib();
+      const qr = window.qrcode(0, 'L');
+      qr.addData(link);
+      qr.make();
+      const el = $('#qr');
+      if (el) el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 3, scalable: true });
+    } catch {
+      const el = $('#qr');
+      if (el) el.innerHTML = '<p class="hint" style="color:#333">QR Code 載入失敗，請改用連結或設定碼。</p>';
+    }
+  }
+}
+
+function renderImportBox() {
+  const box = $('#sync-box');
+  if (!box) return;
+  box.innerHTML = `<div class="sync-panel">
+      <form class="form" id="import-form">
+        <textarea class="input" id="import-text" rows="3" placeholder="貼上另一支手機的設定碼或連結" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button class="btn block" type="submit">匯入</button>
+      </form>
+      <p class="hint">在原本的手機打開設定 →「分享設定到其他手機」→「複製設定碼」，傳到這支手機後貼上。</p>
+    </div>`;
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('已複製'); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('已複製'); } catch { prompt('請手動複製：', t); }
+    ta.remove();
+  }
+}
+
+// 用連結開啟時（#setup=...）自動詢問是否匯入
+function handleSetupHash() {
+  if (!location.hash.startsWith(SETUP_PREFIX)) return;
+  const p = parseSetup(location.hash);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!p) { alert('設定連結無效或不完整'); return; }
+  if (confirmImport(p) && navigator.standalone === false) {
+    alert('匯入完成！\n\n要加到主畫面：按 Safari 的「分享 →加入主畫面」。\n\n加入後如果 App 裡沒有這些設定，請在原手機複製「設定碼」，貼到 App 的設定 →「從其他手機匯入」。');
+  } else toast('已匯入設定');
+}
+
 function resetLists() {
   for (const k of Object.keys(state.lists)) state.lists[k] = newList();
   render();
@@ -804,6 +998,15 @@ document.addEventListener('click', e => {
     if (confirm(`刪除「${gone.name}」？`)) { setCinemas(c); refreshCinemas(); }
   } else if (act === 'reset-cinemas') {
     if (confirm('還原成預設影城清單？自己新增的影城會被移除。')) { localStorage.removeItem(LS.cinemas); refreshCinemas(); }
+  } else if (act === 'share-open') {
+    renderShareBox();
+  } else if (act === 'import-open') {
+    renderImportBox();
+    $('#import-text')?.focus();
+  } else if (act === 'copy') {
+    copyText(a.dataset.text);
+  } else if (act === 'share-link') {
+    navigator.share({ title: '電影查詢設定', text: '打開連結匯入電影查詢的設定', url: a.dataset.text }).catch(() => {});
   } else if (act === 'clear-favs') {
     if (confirm('確定清除所有收藏？')) { save(LS.favs, []); toast('已清除'); render(); }
   }
@@ -811,6 +1014,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.id === 'import-form') {
+    const p = parseSetup($('#import-text').value);
+    if (!p) { toast('設定碼無效，請確認有完整複製'); return; }
+    if (confirmImport(p)) { toast('已匯入設定'); closeSettings(); openSettings(); }
+    return;
+  }
   if (e.target.id === 'key-form') saveKey($('#key-input').value);
   else if (e.target.id === 'add-cinema') {
     const f = new FormData(e.target);
@@ -863,6 +1072,7 @@ $('#detail').addEventListener('scroll', e => {
 }, { passive: true });
 
 $('#btn-settings').addEventListener('click', openSettings);
+handleSetupHash();
 history.replaceState(null, '');
 render();
 loadShowtimes();

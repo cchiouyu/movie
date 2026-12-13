@@ -6,6 +6,7 @@
 - 電影詳細資料：海報、簡介、片長、分級、演員、預告片
 - **台中場次**：單部電影在台中 14 間影城的所有場次，依時間排列，標出影城與特別廳（IMAX、4DX、Gold Class、TITAN 廳…），可篩選廳別、影城
 - 查場次：連到常去影城的官網，或用 Google 搜尋場次
+- 分享設定：用 QR Code、連結或設定碼，把金鑰、常去影城、收藏搬到另一支手機
 - 不需要伺服器；TMDB 金鑰、收藏、影城清單都只存在手機的瀏覽器裡
 
 ## 使用方式
@@ -26,6 +27,7 @@
 - `style.css`：樣式
 - `scripts/scrape.mjs`：場次抓取程式
 - `data/taichung.json`：台中場次資料（自動更新）
+- `vendor/qrcode.js`：QR Code 產生器（qrcode-generator，MIT 授權）
 - `manifest.webmanifest`、`*.png`：主畫面圖示設定
 
 電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.
