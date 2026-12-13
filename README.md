@@ -4,6 +4,7 @@
 
 - 上映中／即將上映（台灣地區）、搜尋、收藏
 - 電影詳細資料：海報、簡介、片長、分級、演員、預告片
+- **台中場次**：單部電影在台中 14 間影城的所有場次，依時間排列，標出影城與特別廳（IMAX、4DX、Gold Class、TITAN 廳…），可篩選廳別、影城
 - 查場次：連到常去影城的官網，或用 Google 搜尋場次
 - 不需要伺服器；TMDB 金鑰、收藏、影城清單都只存在手機的瀏覽器裡
 
@@ -13,11 +14,18 @@
 2. 用 iPhone Safari 開啟網址，按「分享 → 加入主畫面」
 3. 打開 App，按右上角齒輪貼上金鑰
 
+## 場次資料
+
+`.github/workflows/showtimes.yml` 每兩小時執行 `scripts/scrape.mjs`，從開眼電影網抓台中場次，
+有變動時更新 `data/taichung.json`。也可以在 GitHub 的 Actions 頁面手動執行「更新台中場次」。
+
 ## 檔案
 
 - `index.html`：頁面骨架
 - `app.js`：所有功能
 - `style.css`：樣式
+- `scripts/scrape.mjs`：場次抓取程式
+- `data/taichung.json`：台中場次資料（自動更新）
 - `manifest.webmanifest`、`*.png`：主畫面圖示設定
 
 電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.
