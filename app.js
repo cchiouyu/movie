@@ -465,6 +465,13 @@ function indexShowtimes(data) {
   data.dates = [...new Set(data.shows.map(s => s.d))].sort();
 }
 
+// 某天有公布場次的影城數（秀泰官網會提早公布好幾天，其他影城通常只有今明兩天）
+function coverageHint(d) {
+  const n = new Set(ST.data.shows.filter(s => s.d === d).map(s => s.t)).size;
+  const total = new Set(ST.data.shows.map(s => s.t)).size;
+  return n < total ? `<p class="hint cover">這天目前只有 ${n} 間影城公布場次，其他影城通常前一天才會公布。</p>` : '';
+}
+
 function stDates() {
   const now = Date.now(), t = today();
   return ST.data.dates.filter(d => d >= t || ST.data.shows.some(s => s.d === d && s.start > now));
@@ -494,7 +501,7 @@ function ensureDate(filmId) {
 }
 
 // 版本標籤分類：特別廳（金色）、廳名（藍色）、語言、其他
-const SPECIAL_RE = /IMAX|4DX|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM/i;
+const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM/i;
 function verClass(v) {
   if (SPECIAL_RE.test(v)) return 'special';
   if (/廳$/.test(v)) return 'hall';
@@ -545,6 +552,7 @@ function renderShowtimesTab() {
       <div class="chips">${dates.map(d => `<button class="chip ${d === ST.date ? 'on' : ''}" data-action="st-date" data-date="${d}">${dateLabel(d)}</button>`).join('')}</div>
       <p class="hint" style="margin:2px 4px 10px">台中 ${ST.data.theaters.length} 間影城 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
         · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button></p>
+      ${ST.date ? coverageHint(ST.date) : ''}
     </div>`;
 
   // 依電影分組
@@ -577,8 +585,27 @@ function renderShowtimesTab() {
       </button>`;
   }).join('');
 
-  const results = groups.length
-    ? `<div class="list">${rows}</div>`
+  // 搜尋時：選的這天沒場次、但其他天有的電影也列出來（例如還沒上映的新片）
+  let otherRows = '';
+  if (q) {
+    const seen = new Set(groups.map(g => g.film.id));
+    const others = ST.data.films
+      .filter(f => !seen.has(f.id) && normTitle(f.title).includes(q))
+      .map(f => ({ f, next: ST.data.shows.find(s => s.f === f.id && s.start > now) }))
+      .filter(x => x.next)
+      .sort((a, b) => a.next.start - b.next.start);
+    otherRows = others.map(({ f, next }) => {
+      const [, m, d] = next.d.split('-').map(Number);
+      return `<button class="row film-row" data-action="open-st" data-film="${esc(f.id)}">
+          <div class="grow"><div class="t">${esc(f.title)}</div>
+            <div class="s">${esc([f.rating, f.runtime ? `${f.runtime} 分` : ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="next"><div class="nt" style="font-size:15px">${m}/${d} ${next.time}</div><div class="nl">最近一場</div></div>
+        </button>`;
+    }).join('');
+    if (otherRows) otherRows = `<div class="section-label">${groups.length ? '其他日期才有場次' : '這天沒有場次，其他日期有'}</div><div class="list">${otherRows}</div>`;
+  }
+  const results = groups.length || otherRows
+    ? (groups.length ? `<div class="list">${rows}</div>` : '') + otherRows
     : `<div class="empty">${q ? `找不到「${esc(ST.query)}」` : '這天沒有場次資料'}</div>`;
   return `${head}
     <div class="searchbox">
@@ -586,7 +613,7 @@ function renderShowtimesTab() {
       <input id="st-q" type="search" enterkeyhint="search" placeholder="篩選片名" value="${esc(ST.query)}" autocomplete="off">
     </div>
     <div id="st-results">${results}
-      <p class="credit">場次資料來自開眼電影網，實際場次以各影城官網為準。</p>
+      <p class="credit">場次資料來自開眼電影網與秀泰官網，實際場次以各影城官網為準。</p>
     </div>`;
 }
 
@@ -664,7 +691,7 @@ function renderStSheet() {
     return `${sep}<a class="row show-row ${past ? 'past' : ''}" ${href ? `href="${esc(href)}" target="_blank" rel="noopener"` : ''}>
         <div class="tm"><div class="hhmm">${s.time}</div>${end}</div>
         <div class="grow">
-          <div class="t">${esc(th?.name || s.t)}${past ? ' <span class="started">已開演</span>' : ''}</div>
+          <div class="t">${esc(th?.name || s.t)}${s.r ? ` <span class="room">${esc(s.r)}</span>` : ''}${past ? ' <span class="started">已開演</span>' : ''}</div>
           <div class="tags">${tagsHTML(s.v, '一般廳')}${soon}</div>
         </div>
         ${href ? '<span class="chev">›</span>' : ''}
@@ -682,6 +709,7 @@ function renderStSheet() {
         <div class="d-meta">${f.rating ? `<span class="pill">${esc(f.rating)}</span>` : ''}${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
       </div>
       <div class="chips">${dates.map(d => `<button class="chip ${d === ST.date ? 'on' : ''}" data-action="st-date" data-date="${d}">${dateLabel(d)}</button>`).join('')}</div>
+      ${coverageHint(ST.date)}
       <div class="chips wrap">${verChips}</div>
       <div class="st-tools">
         <select id="st-th" class="select">
@@ -692,7 +720,7 @@ function renderStSheet() {
       </div>
       ${shown.length ? `<div class="list show-list">${rows}</div>` : `<div class="empty">${list.length ? '這些場次都已開演' : '沒有符合條件的場次'}</div>`}
       <p class="hint">時間下方是依片長估算的散場時間（不含廣告）。點場次會開啟該影城的官網訂票。</p>
-      <p class="credit">場次資料來自開眼電影網，實際場次以各影城官網為準。</p>
+      <p class="credit">場次資料來自開眼電影網與秀泰官網，實際場次以各影城官網為準。</p>
     </div>`;
   el.scrollTop = y;
 }

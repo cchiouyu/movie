@@ -17,8 +17,10 @@
 
 ## 場次資料
 
-`.github/workflows/showtimes.yml` 每兩小時執行 `scripts/scrape.mjs`，從開眼電影網抓台中場次，
-有變動時更新 `data/taichung.json`。也可以在 GitHub 的 Actions 頁面手動執行「更新台中場次」。
+`.github/workflows/showtimes.yml` 每兩小時執行 `scripts/scrape.mjs`，有變動時更新 `data/taichung.json`。
+
+- 秀泰影城（站前、文心、麗寶）：讀秀泰官網的公開資料，有確切廳號，通常公布約一週的場次
+- 其他影城：開眼電影網，通常只有今明兩天，只標特別廳種類、沒有廳號也可以在 GitHub 的 Actions 頁面手動執行「更新台中場次」。
 
 ## 檔案
 

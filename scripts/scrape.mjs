@@ -1,4 +1,6 @@
-// 抓取開眼電影網的台中場次，輸出 data/taichung.json
+// 抓取台中場次，輸出 data/taichung.json
+// - 秀泰影城：直接讀秀泰官網的公開資料（有確切廳號，也有較多天的場次）
+// - 其他影城：開眼電影網
 // 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
@@ -9,6 +11,9 @@ const UA = 'Mozilla/5.0 (personal showtime viewer; low frequency)';
 const DELAY_MS = 800;
 
 const RATING = { G: '普遍級', P: '保護級', F2: '輔12級', F5: '輔15級', R: '限制級' };
+
+const SHOWTIMES_API = 'https://capi.showtimes.com.tw/4/app/bootstrap';
+const ST_RATING = { g: '普遍級', p: '保護級', pg12: '輔12級', pg15: '輔15級', r: '限制級' };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -78,6 +83,99 @@ function parseTheaterPage(html, theaterId) {
   return { date, site: siteM?.[1] || null, otherDates, films, shows };
 }
 
+const normName = s => String(s || '').replace(/\s|影城|戲院/g, '');
+const normTitle = s => String(s || '').toLowerCase()
+  .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
+
+async function getShowtimesBootstrap() {
+  const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const j = await res.json();
+  const p = j.payload || j;
+  if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了');
+  return p;
+}
+
+// 秀泰的版本字串，例如「SCREENX 3D IV 英語」→ ['SCREENX', '3D', '英語版']
+function stVersions(format) {
+  const MAP = { '數位': null, 'IV': null, 'ULTRA': 'ULTRA 4DX', '丹普': '丹普廳', 'LG_LED': 'LG LED' };
+  return String(format || '').replace(/LG LED Cinema/i, 'LG_LED').split(/\s+/).filter(Boolean)
+    .map(t => t in MAP ? MAP[t] : /語$/.test(t) ? t + '版' : t)
+    .filter(Boolean);
+}
+
+// 把秀泰某間影城的場次轉成跟開眼一樣的格式
+function showtimesShows(boot, corpId, theaterId, films) {
+  const E = boot.eventsForCorporations[String(corpId)];
+  if (!E?.events?.length) return [];
+  const venues = Object.fromEntries((E.venues || []).map(v => [v.id, v]));
+  const programs = Object.fromEntries(boot.programs.map(p => [p.id, p]));
+  const byTitle = new Map([...films.values()].map(f => [normTitle(f.title), f.id]));
+  const cutoff = Date.now() - 3 * 3600e3;
+  const out = [];
+  for (const e of E.events) {
+    if (e.status !== 'active') continue;
+    const prog = programs[e.programId];
+    if (!prog) continue;
+    const ms = Date.parse(e.startedAt);
+    if (!(ms > cutoff)) continue;
+    // 用台北時間；00:00–04:59 跟開眼一樣算在前一天
+    const t = new Date(ms + 8 * 3600e3);
+    const hh = t.getUTCHours();
+    const day = new Date(ms + 8 * 3600e3 - (hh < 5 ? 86400e3 : 0));
+    const d = day.toISOString().slice(0, 10);
+    const time = `${String(hh).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
+
+    const name = prog.name.trim();
+    let fid = byTitle.get(normTitle(name));
+    const extra = [];
+    // 「片名 首日首場特別場」「片名（重映版）」這類：併回原本那部片，後綴當成版本標籤
+    if (!fid) {
+      const split = splitVariant(name, byTitle);
+      if (split) { fid = split.fid; extra.push(split.label); }
+    }
+    if (!fid) {
+      fid = 'st' + prog.id;
+      if (!films.has(fid)) {
+        films.set(fid, { id: fid, title: prog.name, runtime: prog.duration ? Math.round(prog.duration / 60) : null, rating: ST_RATING[prog.rating] || null });
+      }
+      byTitle.set(normTitle(prog.name), fid);
+    }
+    const room = venues[e.venueId]?.room || null;
+    const v = [...new Set([...extra, ...stVersions(e.meta?.format)])];
+    out.push({ f: fid, t: theaterId, d, time, v, ...(room ? { r: room } : {}) });
+  }
+  return out;
+}
+
+function splitVariant(name, byTitle) {
+  const paren = name.match(/^(.*?)\s*[（(]([^（）()]+)[）)]\s*$/);
+  if (paren) {
+    const fid = byTitle.get(normTitle(paren[1]));
+    if (fid) return { fid, label: paren[2].trim() };
+  }
+  const parts = name.split(/\s+/);
+  for (let i = parts.length - 1; i > 0; i--) {
+    const fid = byTitle.get(normTitle(parts.slice(0, i).join(' ')));
+    if (fid) return { fid, label: parts.slice(i).join(' ') };
+  }
+  return null;
+}
+
+async function scrapeAtmovies(th, films, shows) {
+  const first = parseTheaterPage(await get(`/showtime/${th.id}/${AREA.id}/`), th.id);
+  th.site = first.site;
+  const pages = [first];
+  for (const d of first.otherDates) {
+    pages.push(parseTheaterPage(await get(`/showtime/${th.id}/${AREA.id}/${d}/`), th.id));
+  }
+  for (const p of pages) {
+    for (const f of p.films) if (!films.has(f.id)) films.set(f.id, f);
+    shows.push(...p.shows.filter(s => s.d));
+  }
+  console.log(`✓ ${th.name}（開眼）：${pages.map(p => `${p.date} ${p.shows.length} 場`).join('、')}`);
+}
+
 async function main() {
   let prev = null;
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
@@ -90,19 +188,26 @@ async function main() {
   const shows = [];
   const failed = [];
 
+  // 秀泰官網資料：對應到開眼的影城（用名稱比對）
+  let boot = null;
+  const stCorp = new Map();
+  try {
+    boot = await getShowtimesBootstrap();
+    for (const c of boot.corporations || []) {
+      const th = theaters.find(t => normName(t.name) === normName(c.name));
+      if (th) stCorp.set(th.id, c.id);
+    }
+    console.log(`秀泰官網：對應到 ${stCorp.size} 間台中影城`);
+  } catch (e) {
+    console.warn(`秀泰官網讀取失敗，改用開眼：${e.message}`);
+  }
+
+  // 先抓開眼（秀泰的留到後面，好讓片名能對應到開眼的電影）
+  const later = [];
   for (const th of theaters) {
+    if (stCorp.has(th.id)) { later.push(th); continue; }
     try {
-      const first = parseTheaterPage(await get(`/showtime/${th.id}/${AREA.id}/`), th.id);
-      th.site = first.site;
-      const pages = [first];
-      for (const d of first.otherDates) {
-        pages.push(parseTheaterPage(await get(`/showtime/${th.id}/${AREA.id}/${d}/`), th.id));
-      }
-      for (const p of pages) {
-        for (const f of p.films) if (!films.has(f.id)) films.set(f.id, f);
-        shows.push(...p.shows.filter(s => s.d));
-      }
-      console.log(`✓ ${th.name}：${pages.map(p => `${p.date} ${p.shows.length} 場`).join('、')}`);
+      await scrapeAtmovies(th, films, shows);
     } catch (e) {
       failed.push(th.name);
       console.warn(`✗ ${th.name}：${e.message}`);
@@ -118,10 +223,27 @@ async function main() {
     }
   }
 
+  for (const th of later) {
+    const corpId = stCorp.get(th.id);
+    const list = showtimesShows(boot, corpId, th.id, films);
+    if (list.length) {
+      th.site = `https://www.showtimes.com.tw/events?corpId=${corpId}`;
+      th.src = 'showtimes';
+      shows.push(...list);
+      const days = {};
+      list.forEach(s => { days[s.d] = (days[s.d] || 0) + 1; });
+      console.log(`✓ ${th.name}（秀泰官網）：${Object.entries(days).map(([d, n]) => `${d} ${n} 場`).join('、')}`);
+      continue;
+    }
+    // 秀泰官網沒有資料就退回開眼
+    try { await scrapeAtmovies(th, films, shows); }
+    catch (e) { failed.push(th.name); console.warn(`✗ ${th.name}：${e.message}`); }
+  }
+
   if (!shows.length) throw new Error('沒有抓到任何場次，不覆寫舊資料');
 
   // 去除重複、排序
-  const key = s => `${s.d}|${s.t}|${s.f}|${s.time}|${s.v.join('/')}`;
+  const key = s => `${s.d}|${s.t}|${s.f}|${s.time}|${s.v.join('/')}|${s.r || ''}`;
   const uniq = [...new Map(shows.map(s => [key(s), s])).values()]
     .sort((a, b) => a.d.localeCompare(b.d) || a.time.localeCompare(b.time));
   const usedFilms = new Set(uniq.map(s => s.f));
@@ -139,7 +261,7 @@ async function main() {
   }
   const data = {
     area: AREA.name,
-    source: '開眼電影網 atmovies.com.tw',
+    source: '開眼電影網 atmovies.com.tw、秀泰影城官網',
     updated: new Date().toISOString(),
     ...content,
   };
