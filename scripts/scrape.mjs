@@ -1,8 +1,10 @@
 // 抓取台中場次，輸出 data/taichung.json
 // - 秀泰影城：直接讀秀泰官網的公開資料（有確切廳號，也有較多天的場次）
+// - 日日新、全球、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
 // - 其他影城：開眼電影網
 // 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { OFFICIAL } from './sources.mjs';
 
 const BASE = 'https://www.atmovies.com.tw';
 const AREA = { id: 'a04', name: '台中' };
@@ -240,6 +242,53 @@ async function main() {
     catch (e) { failed.push(th.name); console.warn(`✗ ${th.name}：${e.message}`); }
   }
 
+  // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
+  for (const th of theaters) {
+    const src = Object.entries(OFFICIAL).find(([n]) => normName(n) === normName(th.name))?.[1];
+    if (!src) continue;
+    let raw;
+    try { raw = await src.fn(); }
+    catch (e) { console.warn(`✗ ${th.name}（${src.name}）讀取失敗，用開眼：${e.message}`); continue; }
+    const cutoff = Date.now() - 3 * 3600e3;
+    raw = raw.filter(r => {
+      const [y, m, d] = r.d.split('-').map(Number);
+      const [hh, mm] = r.time.split(':').map(Number);
+      return Date.UTC(y, m - 1, d + (hh < 5 ? 1 : 0), hh - 8, mm) > cutoff;
+    });
+    if (!raw.length) { console.warn(`✗ ${th.name}（${src.name}）沒有場次，用開眼`); continue; }
+
+    const atm = shows.filter(s => s.t === th.id);
+    // 全球官網沒標廳名：用開眼同一部片、同一時間的標籤補上
+    const atmLabel = new Map(atm.map(s => [`${s.f}|${s.time}`, s.v]));
+    const officialDates = new Set(raw.map(r => r.d));
+    const keep = shows.filter(s => !(s.t === th.id && officialDates.has(s.d)));
+    shows.length = 0;
+    shows.push(...keep);
+
+    const byTitle = new Map([...films.values()].map(f => [normTitle(f.title), f.id]));
+    const days = {};
+    for (const r of raw) {
+      let fid = byTitle.get(normTitle(r.title));
+      const extra = [];
+      if (!fid) {
+        const split = splitVariant(r.title, byTitle);
+        if (split) { fid = split.fid; extra.push(split.label); }
+      }
+      if (!fid) {
+        fid = 'o' + normTitle(r.title).slice(0, 40);
+        if (!films.has(fid)) films.set(fid, { id: fid, title: r.title, runtime: r.runtime || null, rating: null });
+        byTitle.set(normTitle(r.title), fid);
+      }
+      let v = [...new Set([...extra, ...r.labels])];
+      if (!v.length && src.keepAtmoviesLabels) v = atmLabel.get(`${fid}|${r.time}`) || [];
+      shows.push({ f: fid, t: th.id, d: r.d, time: r.time, v, ...(r.room ? { r: r.room } : {}) });
+      days[r.d] = (days[r.d] || 0) + 1;
+    }
+    th.site = src.site;
+    th.src = 'official';
+    console.log(`✓ ${th.name}（${src.name}）：${Object.entries(days).sort().map(([d, n]) => `${d} ${n} 場`).join('、')}`);
+  }
+
   if (!shows.length) throw new Error('沒有抓到任何場次，不覆寫舊資料');
 
   // 去除重複、排序
@@ -261,7 +310,7 @@ async function main() {
   }
   const data = {
     area: AREA.name,
-    source: '開眼電影網 atmovies.com.tw、秀泰影城官網',
+    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／全球／時代官網',
     updated: new Date().toISOString(),
     ...content,
   };
