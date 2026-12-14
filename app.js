@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.28.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -215,6 +215,7 @@ function detailHTML(d) {
       <div class="actions">
         <a class="btn" href="#showtimes" data-action="scroll-showtimes">🎟 台中場次</a>
         <a class="btn secondary" href="${trailerUrl}" target="_blank" rel="noopener">▶ ${trailer ? '官方預告片' : '搜尋中文預告'}</a>
+        <a class="btn secondary wide" href="https://www.threads.com/search?q=${encodeURIComponent(`${d.title} 心得`)}&serp_type=default" target="_blank" rel="noopener">💬 Threads 心得</a>
       </div>
 
       ${d.overview ? `<div class="h2">劇情簡介</div>

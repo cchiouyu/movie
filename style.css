@@ -406,3 +406,4 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .info-list .row { align-items: flex-start; min-height: 0; }
 .info-list .k { width: 68px; flex: none; color: var(--sub); font-size: 14px; }
 .info-list .grow { font-size: 14px; line-height: 1.5; }
+.actions .wide { grid-column: 1 / -1; }
