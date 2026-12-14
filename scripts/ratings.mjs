@@ -80,16 +80,47 @@ function classify(tag) {
   return null;
 }
 // 搜尋關鍵字：冒號前的主標題，去掉「劇場版」、版本字樣；主標有空格時另外用第一段、最長的那一段再搜
+const NOISE_RE = /劇場版|電影版|數位修復版?|4K.*$|重映版?|特別場|現場直播.*$|IMAX|3D/gi;
+const EVENT_RE = /連映|影展|特映|馬拉松|影集/;
+const CN_NUM = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+// 續集編號：「沙丘：第二部」→ 2
+function seqNo(title) {
+  const m = title.match(/第\s*([一二三四五六七八九十]|\d+)\s*[部集章]/) || title.match(/[^\d.\-]\s*(\d)\s*$/);
+  return m ? (CN_NUM[m[1]] || +m[1]) : 0;
+}
 function keywords(title) {
-  let k = title.split(/[：:]/)[0];
-  k = k.replace(/劇場版|電影版|數位修復版?|4K.*$|重映版?|特別場|現場直播.*$|IMAX|3D/gi, '').replace(/[《》「」]/g, '').trim();
+  const [head, ...rest] = title.split(/[：:]/);
+  const sub = rest.join('：').replace(NOISE_RE, '').trim();
+  const k = head.replace(NOISE_RE, '').replace(/[《》「」]/g, '').trim();
   const out = new Set();
   if (k.length >= 2) out.add(k);
-  const parts = k.split(/\s+/).filter(p => p.length >= 2);
-  if (parts.length > 1) { out.add(parts[0]); out.add([...parts].sort((a, b) => b.length - a.length)[0]); }
+  // 連映場、影展這類活動場只用完整名稱搜，不拆成「哥吉拉」去吃到別部的心得
+  if (!EVENT_RE.test(title)) {
+    // 英文短字（Jim、Queen）太常見，不單獨搜
+    const parts = k.split(/\s+/).filter(p => p.length >= 2 && !(/^[\x00-\x7f]+$/.test(p) && p.length < 5));
+    if (parts.length > 1) { out.add(parts[0]); out.add([...parts].sort((a, b) => b.length - a.length)[0]); }
+    // 主標題是英文時，中文副標也拿來搜（Jim Queen：肌情四射）
+    if (/^[\x00-\x7f\s]+$/.test(k) && sub.length >= 2 && !/^[\x00-\x7f\s]+$/.test(sub)) out.add(sub);
+  }
   return [...out].slice(0, 3);
 }
-async function pttSearch(kw, sinceTs) {
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 這篇文章算不算這部片：
+// - 只有兩個字的片名（希望、日光）要緊接在標籤後面才算，避免一般用語誤判
+// - 同一系列有多部在上映（沙丘／沙丘：第二部），用續集編號分開
+function matches(postTitle, kw, film) {
+  const body = postTitle.replace(/^\s*\[[^\]]*\]\s*/, '');
+  if (!body.includes(kw)) return false;
+  if (kw.length <= 2 && !new RegExp('^[《「\\s]*' + escRe(kw) + '(?![\\u4e00-\\u9fff])').test(body)) return false;
+  if (film.siblings) {
+    const after = body.slice(body.indexOf(kw) + kw.length);
+    const m = after.match(/^\s*[：:]?\s*(?:第\s*([一二三四五六七八九十]|\d+)\s*[部集章]|(\d)(?![\d.]))/);
+    const n = m ? (CN_NUM[m[1]] || +(m[1] || m[2])) : 0;
+    if (n !== film.seq && !(n === 0 && film.seq === 1)) return false;
+  }
+  return true;
+}
+async function pttSearch(kw, sinceTs, film) {
   const posts = new Map();
   for (let page = 1; page <= 8; page++) {
     const html = await get(`https://www.ptt.cc/bbs/movie/search?page=${page}&q=${encodeURIComponent(kw)}`, { delay: 900, headers: { cookie: 'over18=1' } });
@@ -101,6 +132,7 @@ async function pttSearch(kw, sinceTs) {
       const t = decode(rawTitle);
       if (+ts < sinceTs) { older++; continue; }
       if (/^\s*(Re|Fw)\s*:/i.test(t)) continue;           // 只算原文心得
+      if (!matches(t, kw, film)) continue;
       const tag = t.match(/^\s*\[([^\]]{1,8})\]/)?.[1];
       const c = tag && classify(tag);
       if (c) posts.set(href, { c, tag, title: t });
@@ -109,11 +141,11 @@ async function pttSearch(kw, sinceTs) {
   }
   return posts;
 }
-async function pttScore(title, startDate) {
+async function pttScore(title, startDate, film) {
   const sinceTs = Math.floor((new Date(startDate + 'T00:00:00+08:00').getTime() - 45 * 86400e3) / 1000);
   const all = new Map();
   const kws = keywords(title);
-  for (const kw of kws) for (const [k, v] of await pttSearch(kw, sinceTs)) all.set(k, v);
+  for (const kw of kws) for (const [k, v] of await pttSearch(kw, sinceTs, film)) all.set(k, v);
   const cnt = { pos: 0, neu: 0, neg: 0 };
   for (const p of all.values()) cnt[p.c]++;
   const n = cnt.pos + cnt.neu + cnt.neg;
@@ -128,6 +160,11 @@ async function main() {
   const films = {};
   const fails = [];
   let pttOk = 0, pttFail = 0;
+  // 同一個搜尋關鍵字有多部片在上映（沙丘、沙丘：第二部、沙丘：第三部）→ 用續集編號分開
+  const byKw = {};
+  for (const f of st.films) (byKw[keywords(f.title)[0]] ||= []).push(f);
+  const meta = {};
+  for (const fs of Object.values(byKw)) for (const f of fs) meta[f.id] = { seq: seqNo(f.title), siblings: fs.length > 1 };
   for (const f of st.films) {
     const old = prev[f.id] || {};
     const out = { title: f.title };
@@ -141,7 +178,7 @@ async function main() {
     catch (e) { out.imdb = old.imdb ?? null; fails.push(`OMDb ${f.title}: ${e.message}`); }
     try {
       const start = out.info.release || f.since || new Date().toISOString().slice(0, 10);
-      out.ptt = await pttScore(f.title, start);
+      out.ptt = await pttScore(f.title, start, meta[f.id]);
       pttOk++;
     } catch (e) { out.ptt = old.ptt ?? null; pttFail++; fails.push(`PTT ${f.title}: ${e.message}`); }
     films[f.id] = out;
