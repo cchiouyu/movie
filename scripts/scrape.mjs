@@ -1,6 +1,6 @@
 // 抓取台中場次，輸出 data/taichung.json
 // - 秀泰影城：直接讀秀泰官網的公開資料（有確切廳號，也有較多天的場次）
-// - 日日新、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
+// - 日日新、親親、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
 // - 其他影城：開眼電影網
 // 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -86,7 +86,8 @@ function parseTheaterPage(html, theaterId) {
 }
 
 const normName = s => String(s || '').replace(/\s|影城|戲院/g, '');
-const normTitle = s => String(s || '').toLowerCase()
+// 比對片名時忽略標點、空白，並把常見異體字視為相同
+const normTitle = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 
 async function getShowtimesBootstrap() {
@@ -310,7 +311,7 @@ async function main() {
   }
   const data = {
     area: AREA.name,
-    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／時代官網',
+    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／親親／時代官網',
     updated: new Date().toISOString(),
     ...content,
   };

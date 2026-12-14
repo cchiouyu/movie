@@ -61,34 +61,53 @@ function langLabel(s) {
   return map[t] || t;
 }
 
-/* ===== 日日新影城 srm.com.tw ===== */
-export async function srm() {
-  const html = await fetchText('https://srm.com.tw/product.php?_path=product_showtimes');
-  const HALL = { master: '至尊廳', star: '星光廳' };
-  const out = [];
-  const items = html.split('class="showtime-item"').slice(1);
-  if (!items.length) throw new Error('日日新：找不到電影區塊');
-  for (const b of items) {
-    const title = text(b.match(/class="m_title">([^<]+)/)?.[1] || '');
-    if (!title) continue;
-    const runtime = runtimeOf(b.match(/片長：\s*(?:<[^>]+>)*\s*(\d+\s*分)/)?.[1] || '');
-    const panes = b.split(/id="jump\d+_(\d{4}-\d{2}-\d{2})"/);
-    for (let i = 1; i < panes.length; i += 2) {
-      const d = panes[i];
-      const groups = panes[i + 1].split("class='dateMovie'").slice(1);
-      for (const g of groups) {
-        const label = text(g.match(/<\/span>\s*([^<]+)<\/b>/)?.[1] || '');
-        for (const m of g.matchAll(/class='float-left info'>(\d{1,2}):(\d{2})<\/span>(?:<span[^>]*>)?\s*(?:<img src='[^']*cinema_pic\/(\w+)\.png')?/g)) {
-          const labels = [];
-          if (label && label !== title) labels.push(langLabel(label));
-          if (HALL[m[3]]) labels.push(HALL[m[3]]);
-          out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels, room: null, runtime });
+/* ===== 川流資訊做的影城網站：日日新 srm.com.tw、親親 ccmovie.com.tw ===== */
+// 每場用小圖示標廳別，網頁上方有圖例（圖示 → 廳名）
+function chuanliu(base, label) {
+  return async function () {
+    const html = await fetchText(base + '/product.php?_path=product_showtimes');
+    // 圖例：「N廳」是廳號，「一般廳」不標，其他（星光廳、至尊廳）當成特別廳標籤
+    const legend = {};
+    for (const m of html.matchAll(/cinema_pic\/(\w+)\.png["'][^>]*>\s*([^<\s][^<]*?)\s*</g)) legend[m[1]] = m[2].trim();
+    const hallOf = icon => {
+      const name = legend[icon];
+      if (!name || name === '一般廳') return {};
+      return /^[一二三四五六七八九十0-9]+廳$/.test(name) ? { room: name } : { label: name };
+    };
+    const out = [];
+    const items = html.split('class="showtime-item"').slice(1);
+    if (!items.length) throw new Error(`${label}：找不到電影區塊`);
+    for (const b of items) {
+      const title = text(b.match(/class="m_title">([^<]+)/)?.[1] || '');
+      if (!title) continue;
+      const runtime = runtimeOf(b.match(/片長：\s*(?:<[^>]+>)*\s*(\d+\s*分)/)?.[1] || '');
+      const panes = b.split(/id="jump\d+_(\d{4}-\d{2}-\d{2})"/);
+      for (let i = 1; i < panes.length; i += 2) {
+        const d = panes[i];
+        const groups = panes[i + 1].split("class='dateMovie'").slice(1);
+        for (const g of groups) {
+          const glabel = text(g.match(/<\/span>\s*([^<]+)<\/b>/)?.[1] || '');
+          for (const m of g.matchAll(/class='float-left info'>(\d{1,2}):(\d{2})<\/span>(?:<span[^>]*>)?\s*(?:<img src=['"]?[^'" >]*cinema_pic\/(\w+)\.png)?/g)) {
+            const labels = [];
+            // 「2D-英語」「3D-國語」「中文發音」→ 拆成 3D、語言版本；2D 不標
+            if (glabel && glabel !== title) {
+              for (const part of glabel.split(/[-－]+/).filter(Boolean)) {
+                if (/^2D$/i.test(part) || part === '數位') continue;
+                labels.push(/^[^\s]+語$/.test(part) ? part + '版' : langLabel(part));
+              }
+            }
+            const h = hallOf(m[3]);
+            if (h.label) labels.push(h.label);
+            out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels, room: h.room || null, runtime });
+          }
         }
       }
     }
-  }
-  return out;
+    return out;
+  };
 }
+export const srm = chuanliu('https://srm.com.tw', '日日新');
+export const ccmovie = chuanliu('https://www.ccmovie.com.tw', '親親');
 
 /* ===== 時代數位3D影城 timescinema.com.tw ===== */
 export async function times() {
@@ -127,5 +146,6 @@ export async function times() {
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
+  '親親戲院': { name: '親親官網', fn: ccmovie, site: 'https://www.ccmovie.com.tw/product.php?_path=product_showtimes' },
   '時代數位3D影城': { name: '時代官網', fn: times, site: 'https://www.timescinema.com.tw/times.php' },
 };

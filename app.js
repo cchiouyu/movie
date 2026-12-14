@@ -516,7 +516,7 @@ function tagsHTML(vs, emptyText = '') {
 }
 
 function normTitle(s) {
-  return String(s || '').toLowerCase()
+  return String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
     .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 }
 function matchShowtimeFilm(m) {
