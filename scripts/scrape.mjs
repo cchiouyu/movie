@@ -157,10 +157,22 @@ function splitVariant(name, byTitle) {
     const fid = byTitle.get(normTitle(paren[1]));
     if (fid) return { fid, label: paren[2].trim() };
   }
-  const parts = name.split(/\s+/);
+  const parts = name.split(/\s*[\s：:]\s*/);
   for (let i = parts.length - 1; i > 0; i--) {
     const fid = byTitle.get(normTitle(parts.slice(0, i).join(' ')));
     if (fid) return { fid, label: parts.slice(i).join(' ') };
+  }
+  // 「燕尾蝶4K全新修復版」：已知片名後面直接接版本說明
+  const n = normTitle(name);
+  let best = null;
+  for (const [t, fid] of byTitle) {
+    if (t.length >= 2 && n.startsWith(t) && n.length > t.length && (!best || t.length > best.t.length)) best = { t, fid };
+  }
+  if (best) {
+    let i = 0;
+    while (i < name.length && normTitle(name.slice(0, i)).length < best.t.length) i++;
+    const rest = name.slice(i).trim();
+    if (/(版|重映|修復|特別場|場)$/.test(rest)) return { fid: best.fid, label: rest };
   }
   return null;
 }

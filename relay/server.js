@@ -51,6 +51,6 @@ http.createServer(async (req, res) => {
     res.end(buf);
   } catch (e) {
     res.writeHead(502);
-    res.end('fetch failed: ' + e.message);
+    res.end('fetch failed: ' + e.message + (e.cause ? ' / ' + (e.cause.code || e.cause.message) : ''));
   }
 }).listen(process.env.PORT || 8080);

@@ -22,6 +22,31 @@ async function fetchText(url) {
   throw lastErr;
 }
 
+// 透過台灣機房的代抓服務（relay/）抓擋國外主機的網站；沒設定就丟錯，主程式會退回開眼
+async function fetchRelay(url, { method = 'GET', form } = {}) {
+  const relay = process.env.RELAY_URL, token = process.env.RELAY_TOKEN;
+  if (!relay || !token) throw new Error('沒有設定 RELAY_URL／RELAY_TOKEN');
+  let lastErr;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetch(relay.replace(/\/$/, '') + '/?url=' + encodeURIComponent(url), {
+        method,
+        headers: { 'x-relay-token': token, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) },
+        body: form ? new URLSearchParams(form).toString() : undefined,
+        signal: AbortSignal.timeout(40000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}：${(await res.text()).slice(0, 100)}`);
+      const html = await res.text();
+      await sleep(800);
+      return html;
+    } catch (e) {
+      lastErr = e;
+      await sleep(3000 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
 const text = s => String(s)
   .replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -143,9 +168,91 @@ export async function times() {
   return out;
 }
 
+/* ===== 威秀 vscinemas.com.tw（經代抓服務）===== */
+// 片名前面的括號標版本：(IMAX 夜貓場)、(TITAN 日)、(GC 數位)、(數位 國)…；沒有廳號
+const VS_TOKEN = {
+  數位: null, IV: null, DIG: null, '2D': null,
+  IMAX: 'IMAX版', TITAN: 'TITAN廳', ATMOS: '杜比ATMOS廳', GC: 'Gold Class', '4DX': '4DX', MX4D: 'MX4D',
+  國: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 粵: '粵語版', 中: '中文版',
+};
+function vieshow(codes) {
+  return async function () {
+    const out = [];
+    for (const code of codes) {
+      const html = await fetchRelay('https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes', { method: 'POST', form: { CinemaCode: code } });
+      const blocks = html.split(/class="col-xs-12 LangTW MovieName">/).slice(1);
+      if (!blocks.length) throw new Error(`威秀 ${code}：找不到電影`);
+      for (const b of blocks) {
+        let raw = text(b.slice(0, b.indexOf('</strong>')));
+        const labels = [];
+        const pre = raw.match(/^[（(]([^）)]*)[）)]\s*/);
+        if (pre) {
+          raw = raw.slice(pre[0].length);
+          for (const tok of pre[1].split(/\s+/).filter(Boolean)) {
+            if (tok in VS_TOKEN) { if (VS_TOKEN[tok]) labels.push(VS_TOKEN[tok]); }
+            else labels.push(tok);
+          }
+        }
+        // 片名前偶爾有內部代號「J-」「A-」
+        const title = raw.replace(/\s*[（(](普遍級|保護級|輔\d+級|輔導\S*級|限制級)[）)]\s*$/, '')
+          .replace(/^[A-Z]-(?!(?:MEN|Men)\b)/, '').trim();
+        // 日期段落：「12月16日 星期三」後面接時間；凌晨場標「(隔日)」但仍列在前一天（同開眼）
+        const parts = b.split(/class="col-xs-12 LangTW RealShowDate">/).slice(1);
+        for (const part of parts) {
+          const dm = text(part.slice(0, part.indexOf('</strong>'))).match(/(\d{1,2})月(\d{1,2})日/);
+          if (!dm) continue;
+          const d = inferDate(+dm[1], +dm[2]);
+          const info = part.split('SessionTimeInfo')[1] || '';
+          for (const m of info.matchAll(/>\s*(\d{1,2}):(\d{2})\s*<br/g)) {
+            out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels: [...labels], room: null, runtime: null });
+          }
+        }
+      }
+    }
+    return out;
+  };
+}
+
+/* ===== 王牌映画 acecinema.com.tw（經代抓服務）===== */
+// 「全部場次」一頁列出每部片每天的時間；全部都是一般影廳
+export async function ace() {
+  const html = await fetchRelay('https://www.acecinema.com.tw/movie/all');
+  const blocks = html.split('class="col-xs-12 padding_0 movie_list"').slice(1);
+  if (!blocks.length) throw new Error('王牌：找不到電影');
+  const out = [];
+  for (const b of blocks) {
+    let raw = text(b.match(/<h3>([\s\S]*?)<\/h3>/)?.[1] || '');
+    if (!raw) continue;
+    const labels = [];
+    const pre = raw.match(/^[（(]([^）)]*)[）)]\s*/);
+    if (pre) {
+      raw = raw.slice(pre[0].length);
+      for (const tok of pre[1].split(/\s+/).filter(Boolean)) {
+        if (tok in VS_TOKEN) { if (VS_TOKEN[tok]) labels.push(VS_TOKEN[tok]); }
+        else labels.push(tok);
+      }
+    }
+    const title = raw.trim();
+    const runtime = runtimeOf(b.match(/class="txt_gray">([^｜<]+)/)?.[1] || '');
+    for (const row of b.split('<th class="hidden-xs">').slice(1)) {
+      const dm = row.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+      if (!dm) continue;
+      const td = row.slice(row.indexOf('</p>') + 4, row.indexOf('</td>'));
+      for (const m of td.matchAll(/(\d{1,2}):(\d{2})/g)) {
+        out.push({ title, d: `${dm[1]}-${dm[2]}-${dm[3]}`, time: `${pad(m[1])}:${m[2]}`, labels: [...labels], room: null, runtime });
+      }
+    }
+  }
+  return out;
+}
+
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
   '親親戲院': { name: '親親官網', fn: ccmovie, site: 'https://www.ccmovie.com.tw/product.php?_path=product_showtimes' },
   '時代數位3D影城': { name: '時代官網', fn: times, site: 'https://www.timescinema.com.tw/times.php' },
+  '台中大遠百威秀影城': { name: '威秀官網', fn: vieshow(['TZ']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台中老虎城威秀': { name: '威秀官網', fn: vieshow(['TT01', 'TT02']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台中iFG遠雄廣場威秀影城': { name: '威秀官網', fn: vieshow(['MM']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
 };
