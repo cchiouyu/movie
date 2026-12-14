@@ -294,6 +294,48 @@ export async function in89() {
   return out;
 }
 
+/* ===== 新光 skcinemas.com（經 iPhone 捷徑上傳到 Gist）===== */
+// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港），
+// Base64 編碼後存到 Gist，這裡再讀回來。資料太舊（手機沒跑）就丟錯，改用開眼。
+const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
+export async function skcinemas() {
+  const res = await fetch(`https://api.github.com/gists/${SKC_GIST}`, {
+    headers: { 'user-agent': UA, accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error(`新光 Gist HTTP ${res.status}`);
+  const gist = await res.json();
+  const file = gist.files?.['skcinemas.html'];
+  if (!file) throw new Error('新光 Gist 沒有 skcinemas.html');
+  let content = file.content;
+  if (file.truncated) content = await (await fetch(file.raw_url, { signal: AbortSignal.timeout(20000) })).text();
+  const ageH = (Date.now() - Date.parse(gist.updated_at)) / 3600e3;
+  if (ageH > 30) throw new Error(`新光 Gist 已經 ${Math.round(ageH)} 小時沒更新（捷徑沒跑？）`);
+  const html = Buffer.from(content.trim(), 'base64').toString('utf8');
+  if (!/<strong>\s*台中中港\s*<\/strong>/.test(html)) throw new Error('新光：Gist 內容不是場次頁');
+  // 目前選中的影城要是台中中港
+  const active = html.match(/movie-selected active"><\/div>[\s\S]*?<strong>([^<]+)<\/strong>/)?.[1]?.trim();
+  if (active !== '台中中港') throw new Error(`新光：Gist 裡是「${active}」不是台中中港`);
+  const out = [];
+  const blocks = html.split(/<h3 class="[^"]*">/).slice(1);
+  if (!blocks.length) throw new Error('新光：找不到電影');
+  for (const b of blocks) {
+    let title = text(b.slice(0, b.indexOf('</h3>'))).replace(/_/g, ' ');
+    if (!title) continue;
+    for (const part of b.split(/class="me-2 mt-4">/).slice(1)) {
+      const dm = part.match(/<strong>\s*(\d{1,2})-(\d{1,2})\s*\(/);
+      if (!dm) continue;
+      const d = inferDate(+dm[1], +dm[2]);
+      const labels = [...part.matchAll(/class="badge[^"]*">([^<]+)</g)].map(m => m[1].trim())
+        .filter(x => x && !/^數位版?$/.test(x)).map(langLabel);
+      for (const m of part.matchAll(/<button[\s\S]*?<strong>\s*(\d{1,2}):(\d{2})\s*<\/strong>/g)) {
+        out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels: [...labels], room: null, runtime: null });
+      }
+    }
+  }
+  return out;
+}
+
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
@@ -303,5 +345,6 @@ export const OFFICIAL = {
   '台中老虎城威秀': { name: '威秀官網', fn: vieshow(['TT01', 'TT02']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中iFG遠雄廣場威秀影城': { name: '威秀官網', fn: vieshow(['MM']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中豐原in89豪華影城': { name: 'in89官網', fn: in89, site: 'https://www.in89cinemax.com/film_list.aspx?TheaterId=15' },
+  '台中新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas, site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1003' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
 };
