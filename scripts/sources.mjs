@@ -9,7 +9,7 @@ async function fetchText(url) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'zh-TW' } });
+      const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'zh-TW' }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
       const html = await res.text();
       await sleep(800);
@@ -90,37 +90,6 @@ export async function srm() {
   return out;
 }
 
-/* ===== 全球影城 ucc-cinema.com.tw（二輪，一週同樣的時刻） ===== */
-export async function ucc() {
-  const html = await fetchText('https://www.ucc-cinema.com.tw/product.html');
-  const out = [];
-  // 「即將上映」之後的都不是本週場次
-  const nowPart = html.split(/COMING/)[0];
-  const blocks = nowPart.split('class="col-4"').slice(1);
-  if (!blocks.length) throw new Error('全球：找不到電影區塊');
-  const today = todayTW();
-  for (const b of blocks) {
-    const title = text(b.match(/font-size:\s*22px[^>]*>([^<]+)</)?.[1] || '');
-    if (!title || /配片/.test(title)) continue;
-    const t = text(b);
-    const range = t.match(/(\d{1,2})\/(\d{1,2})\s*~\s*(\d{1,2})\/(\d{1,2})/);
-    if (!range) continue;
-    const from = inferDate(+range[1], +range[2]);
-    const to = inferDate(+range[3], +range[4]);
-    const until = t.match(/上映至\s*(\d{1,2})\/(\d{1,2})/);
-    const end = until ? [to, inferDate(+until[1], +until[2])].sort()[0] : to;
-    const runtime = runtimeOf(t);
-    // 片長之後的才是時刻
-    const after = t.slice(t.search(/\d+\s*時\s*\d+\s*分/) + 1);
-    const times = [...after.matchAll(/(\d{1,2})[：:](\d{2})/g)].map(m => `${pad(m[1])}:${m[2]}`);
-    if (!times.length) continue;
-    for (let d = from < today ? today : from; d <= end; d = addDays(d, 1)) {
-      for (const time of times) out.push({ title, d, time, labels: [], room: null, runtime });
-    }
-  }
-  return out;
-}
-
 /* ===== 時代數位3D影城 timescinema.com.tw ===== */
 export async function times() {
   const BASE = 'https://www.timescinema.com.tw/';
@@ -158,6 +127,5 @@ export async function times() {
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
-  '全球影城': { name: '全球官網', fn: ucc, site: 'https://www.ucc-cinema.com.tw/product.html', keepAtmoviesLabels: true },
   '時代數位3D影城': { name: '時代官網', fn: times, site: 'https://www.timescinema.com.tw/times.php' },
 };

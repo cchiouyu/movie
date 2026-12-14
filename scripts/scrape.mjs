@@ -1,6 +1,6 @@
 // 抓取台中場次，輸出 data/taichung.json
 // - 秀泰影城：直接讀秀泰官網的公開資料（有確切廳號，也有較多天的場次）
-// - 日日新、全球、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
+// - 日日新、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
 // - 其他影城：開眼電影網
 // 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -23,7 +23,7 @@ async function get(path) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      const res = await fetch(BASE + path, { headers: { 'user-agent': UA, 'accept-language': 'zh-TW' } });
+      const res = await fetch(BASE + path, { headers: { 'user-agent': UA, 'accept-language': 'zh-TW' }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
       const html = await res.text();
       await sleep(DELAY_MS);
@@ -90,7 +90,7 @@ const normTitle = s => String(s || '').toLowerCase()
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 
 async function getShowtimesBootstrap() {
-  const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' } });
+  const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const j = await res.json();
   const p = j.payload || j;
@@ -258,7 +258,7 @@ async function main() {
     if (!raw.length) { console.warn(`✗ ${th.name}（${src.name}）沒有場次，用開眼`); continue; }
 
     const atm = shows.filter(s => s.t === th.id);
-    // 全球官網沒標廳名：用開眼同一部片、同一時間的標籤補上
+    // 官網沒標廳名時（keepAtmoviesLabels）：用開眼同一部片、同一時間的標籤補上
     const atmLabel = new Map(atm.map(s => [`${s.f}|${s.time}`, s.v]));
     const officialDates = new Set(raw.map(r => r.d));
     const keep = shows.filter(s => !(s.t === th.id && officialDates.has(s.d)));
@@ -310,7 +310,7 @@ async function main() {
   }
   const data = {
     area: AREA.name,
-    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／全球／時代官網',
+    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／時代官網',
     updated: new Date().toISOString(),
     ...content,
   };
