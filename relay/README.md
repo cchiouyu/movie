@@ -8,3 +8,4 @@
 - 用法：`GET /?url=<要抓的網址>`，`GET /health` 檢查是否在線
 
 GitHub Actions 透過 repo secrets `RELAY_URL`、`RELAY_TOKEN` 呼叫它。
+- 部署：在 Google Cloud Shell 執行 `relay/deploy.sh`（部署到 asia-east1、設定預算通知，最後印出要存到 GitHub 的 RELAY_URL、RELAY_TOKEN）
