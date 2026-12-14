@@ -17,6 +17,7 @@ const VIEWS = {
   hall: { title: '找特殊廳', icon: '✨' },
   rating: { title: '找好評', icon: '⭐' },
   hot: { title: '找熱門', icon: '🔥' },
+  soon: { title: '找即將上映', icon: '📅' },
 };
 
 const state = {
@@ -511,7 +512,7 @@ function render() {
     keepChips(view, () => { view.innerHTML = html; });
     return;
   }
-  const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView, hot: renderHotView }[v];
+  const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView, hot: renderHotView, soon: renderSoonView }[v];
   keepChips(view, () => { view.innerHTML = fn(); });
 }
 
@@ -566,8 +567,9 @@ function renderHome() {
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: getKey() ? '依 TMDB 評分排序' : '需要 TMDB 金鑰',
     hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
+    soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
-  const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot'].map((k, i) => `
+  const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot', 'soon'].map((k, i) => `
     <button class="tile t${i + 1}" data-action="go" data-view="${k}">
       <span class="ic">${VIEWS[k].icon}</span>
       <span class="grow"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>
@@ -897,6 +899,79 @@ function renderHallView() {
     ${CREDIT}`;
 }
 
+/* ----- 第七區：找即將上映 ----- */
+// 台中：今天以前都沒有場次、之後才開始有場次的片
+function laterFilms() {
+  const t = today();
+  const first = new Map();
+  for (const s of ST.data.shows) if (!first.has(s.f) || s.d < first.get(s.f)) first.set(s.f, s.d);
+  // since 是抓資料時記下的「最早看到有場次的日期」：晚上只剩還沒開演的場次，今天已演完的片要靠它排除
+  return [...first.entries()].filter(([fid, d]) => d > t && ST.data.filmById[fid] && !(ST.data.filmById[fid].since <= t))
+    .map(([fid, d]) => {
+      const list = ST.data.shows.filter(s => s.f === fid);
+      return { f: ST.data.filmById[fid], d, n: list.length, ths: new Set(list.map(s => s.t)).size, firstDay: list.filter(s => s.d === d).length,
+        halls: [...hallStats(list).keys()].slice(0, 3) };
+    })
+    .sort((a, b) => a.d.localeCompare(b.d) || b.n - a.n);
+}
+// 台灣還沒上映的片（TMDB 即將上映，台灣地區），一天抓一次
+const SOON = { list: null, t: 0, loading: false, error: null };
+async function loadSoon() {
+  if (SOON.loading || (SOON.list && Date.now() - SOON.t < 86400e3)) return;
+  SOON.loading = true; SOON.error = null;
+  try {
+    const pages = await Promise.all([1, 2, 3].map(page => tmdb('/movie/upcoming', { region: 'TW', page }).catch(e => page === 1 ? Promise.reject(e) : { results: [] })));
+    const seen = new Set();
+    SOON.list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id));
+    SOON.t = Date.now();
+  } catch (e) { SOON.error = e; }
+  SOON.loading = false;
+  if (state.view === 'soon') render();
+}
+function renderSoonView() {
+  const wait = needData();
+  if (wait) return wait;
+  const wd = '日一二三四五六';
+  const fmt = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}（${wd[x.getDay()]}）`; };
+  const later = laterFilms();
+  const rows = later.map(x => `<div class="row rate-row" data-action="open-st" data-film="${esc(x.f.id)}" data-date="${x.d}">
+      ${miniPoster(x.f.id)}
+      <div class="grow">
+        <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
+        <div class="s"><b class="score">${fmt(x.d)} 起</b> · 台中 ${x.ths} 間 · 首日 ${x.firstDay} 場</div>
+        ${x.halls.length ? `<div class="tags">${x.halls.map(h => `<span class="tag special">${esc(h)}</span>`).join('')}</div>` : ''}
+      </div>
+      <span class="chev">›</span>
+    </div>`).join('');
+  let tw = '';
+  if (!getKey()) {
+    tw = '<p class="hint">設定 TMDB 金鑰後，這裡也會列出台灣還沒上映、還沒開賣的片。 <button class="linkbtn" data-action="open-settings">設定</button></p>';
+  } else {
+    ensureRatings();
+    loadSoon();
+    const t = today();
+    // 已經在台中場次裡的片不重複列
+    const have = new Set(ST.data.films.map(f => RT.cache[f.id]?.id).filter(Boolean));
+    const list = (SOON.list || []).filter(m => m.release_date && m.release_date > t && !have.has(m.id))
+      .sort((a, b) => a.release_date.localeCompare(b.release_date) || b.popularity - a.popularity);
+    tw = SOON.list ? (list.length ? `<div class="list">${list.map(m => `<div class="row rate-row" data-action="detail" data-id="${m.id}">
+          <div class="mini">${m.poster_path ? `<img loading="lazy" src="${IMG}w92${esc(m.poster_path)}" alt="">` : `<span>${esc(m.title)}</span>`}</div>
+          <div class="grow">
+            <div class="t">${esc(m.title)}</div>
+            <div class="s"><b class="score">${fmt(m.release_date)} 上映</b>${m.original_title && m.original_title !== m.title ? ` · ${esc(m.original_title)}` : ''}</div>
+          </div>
+          <span class="chev">›</span>
+        </div>`).join('')}</div>` : '<div class="empty">目前沒有其他即將上映的片</div>')
+      : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
+  }
+  return `<div class="sec-h"><b>台中之後才有場次</b><span>${later.length} 部</span></div>
+    ${later.length ? `<div class="list">${rows}</div>` : '<div class="empty">目前沒有之後才開始的場次</div>'}
+    <div class="sec-h"><b>台灣即將上映</b><span>還沒有台中場次</span></div>
+    ${tw}
+    <p class="hint">上半部來自各影城已公布的場次；下半部是 TMDB 的台灣上映日期，點了看電影介紹，日期可能會再變動。</p>
+    ${CREDIT}`;
+}
+
 /* ----- 第五區：找好評 ----- */
 // 台中場次的片名 → TMDB 搜尋，取評分；結果存在手機裡，3 天更新一次
 const RT = { cache: load(LS.rate, {}), running: false, done: 0, total: 0, error: null };
@@ -932,14 +1007,14 @@ async function ensureRatings() {
       catch (e) { if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) RT.error = e; }
       RT.done++;
       if (state.view === 'film') patchPosters();
-      else if (['rating', 'hot'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
+      else if (['rating', 'hot', 'soon'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
     }
   };
   await Promise.all([worker(), worker(), worker()]);
   save(LS.rate, RT.cache);
   RT.running = false;
   if (state.view === 'film') renderWhenIdle();
-  else if (['rating', 'hot', 'home'].includes(state.view)) render();
+  else if (['rating', 'hot', 'home', 'soon'].includes(state.view)) render();
 }
 // 海報牆：把剛抓到的海報補進現有的卡片，不換掉整排（避免切斷滑動慣性）
 function patchPosters() {

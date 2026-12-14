@@ -337,10 +337,22 @@ async function main() {
     .sort((a, b) => a.d.localeCompare(b.d) || a.time.localeCompare(b.time));
   const usedFilms = new Set(uniq.map(s => s.f));
 
+  // since：這部片最早看到有場次的日期（沿用上次的紀錄）。影城只列還沒開演的場次，
+  // 晚上抓的資料裡，今天已經演完的片看起來會像「明天才上映」，靠這個分辨
+  const since = new Map();
+  for (const f of prev?.films || []) if (f.since) { since.set(f.id, f.since); since.set('t:' + normTitle(f.title), f.since); }
+  const firstDate = new Map();
+  for (const s of uniq) if (!firstDate.has(s.f) || s.d < firstDate.get(s.f)) firstDate.set(s.f, s.d);
+  const withSince = f => {
+    const old = since.get(f.id) || since.get('t:' + normTitle(f.title));
+    const d = firstDate.get(f.id);
+    return { ...f, since: old && old < d ? old : d };
+  };
+
   const content = {
     failed,
     theaters,
-    films: [...films.values()].filter(f => usedFilms.has(f.id)),
+    films: [...films.values()].filter(f => usedFilms.has(f.id)).map(withSince),
     shows: uniq,
   };
   // 內容沒變就不改檔案，避免每次排程都產生一個 commit

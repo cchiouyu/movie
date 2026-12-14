@@ -294,6 +294,7 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .tile.t4 .ic { background: rgba(255,214,10,.18); }
 .tile.t5 .ic { background: rgba(191,90,242,.18); }
 .tile.t6 .ic { background: rgba(255,69,58,.18); }
+.tile.t7 .ic { background: rgba(100,210,255,.18); }
 
 /* 影城區：每部片一張卡、時間排一排 */
 .fcard { display: flex; gap: 12px; background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
