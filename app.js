@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -239,6 +239,7 @@ function detailHTML(d) {
         const rows = [
           ['語言', langText], ['片長', runtime], ['台灣上映', twDate ? fmtDate(twDate.slice(0, 10)) : ''],
           ['級別', cert], ['導演', directors.join('、')],
+          ['其他評分', stFilm ? scoreLine({ ...scoresOf(stFilm.id), tmdb: null }).replace(/<[^>]+>/g, '') : ''],
           ['主要演員', cast.slice(0, 5).map(c => c.name).join('、')],
         ].filter(([, v]) => v);
         return rows.length ? `<div class="h2">電影資訊</div><div class="list info-list">${rows.map(([k, v]) => `<div class="row"><div class="k">${k}</div><div class="grow">${esc(v)}</div></div>`).join('')}</div>` : '';
@@ -1160,41 +1161,74 @@ function renderWhenIdle() {
   if (wait > 0) { idleTimer = setTimeout(renderWhenIdle, wait); return; }
   render();
 }
+// 補充評分（每天由 GitHub Actions 抓一次，scripts/ratings.mjs）：IMDb（OMDb）＋ PTT movie 版好評度
+const XR = { data: null, loading: false };
+async function loadExtraRatings() {
+  if (XR.loading || (XR.data && Date.now() - XR.at < 3600e3)) return;
+  XR.loading = true;
+  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'ratings.json'))) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      XR.data = await res.json(); XR.at = Date.now();
+      break;
+    } catch {}
+  }
+  XR.loading = false;
+  if (state.view === 'rating') render();
+}
+const MIN_VOTES = 10, PTT_MIN = 5;
+function scoresOf(fid) {
+  const r = rateOf(fid), x = XR.data?.films?.[fid] || {};
+  const tmdb = r && !r.none && r.n >= MIN_VOTES ? r : null;
+  const imdb = x.imdb?.v && x.imdb.n >= MIN_VOTES ? x.imdb : null;
+  const ptt = x.ptt?.n >= PTT_MIN ? x.ptt : null;
+  return { tmdb, imdb, ptt, score: tmdb?.v ?? imdb?.v ?? null };
+}
+function scoreLine(sc) {
+  return [
+    sc.tmdb ? `<b class="score">★ ${sc.tmdb.v.toFixed(1)}</b> TMDB` : '',
+    sc.imdb ? `<b class="score imdb">IMDb ${sc.imdb.v.toFixed(1)}</b>` : '',
+    sc.ptt ? `<b class="ptt ${sc.ptt.pct >= 70 ? 'good' : sc.ptt.pct < 40 ? 'bad' : ''}">PTT 好評 ${sc.ptt.pct}%</b>（${sc.ptt.n} 篇）` : '',
+  ].filter(Boolean).join(' · ');
+}
 function renderRatingView() {
-  if (!getKey()) return noKeyHTML();
+  loadExtraRatings();
+  if (!getKey() && !XR.data) return XR.loading ? '<div class="spinner"></div>' : noKeyHTML();
   const wait = needData();
   if (wait) return wait;
-  ensureRatings();
+  if (getKey()) ensureRatings();
   const up = upcoming();
-  const films = [...new Set(up.map(s => s.f))].map(fid => ({ f: ST.data.filmById[fid], r: rateOf(fid), next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size }));
-  const MIN_VOTES = 10;
-  const rated = films.filter(x => x.r && !x.r.none && x.r.n >= MIN_VOTES).sort((a, b) => b.r.v - a.r.v);
-  const shown = rated.filter(x => x.r.v >= state.minRating);
-  const unrated = films.filter(x => x.r && (x.r.none || x.r.n < MIN_VOTES));
+  const films = [...new Set(up.map(s => s.f))].map(fid => ({ f: ST.data.filmById[fid], r: rateOf(fid), sc: scoresOf(fid), next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size }));
+  // TMDB 和 IMDb 都是 10 分制：有 TMDB 用 TMDB，沒有就用 IMDb
+  const rated = films.filter(x => x.sc.score != null).sort((a, b) => b.sc.score - a.sc.score);
+  const shown = rated.filter(x => x.sc.score >= state.minRating);
+  const unrated = films.filter(x => x.sc.score == null).sort((a, b) => (b.sc.ptt?.pct ?? -1) - (a.sc.ptt?.pct ?? -1));
   const levels = [0, 6, 7, 7.5, 8];
-  const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `★ ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.r.v >= l).length}</span></button>`).join('')}</div>`;
+  const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `★ ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.sc.score >= l).length}</span></button>`).join('')}</div>`;
   const row = x => {
     const nx = x.next;
     const [, m, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
+    const line = scoreLine(x.sc);
     return `<div class="row rate-row" data-action="open-st" data-film="${esc(x.f.id)}">
         ${miniPoster(x.f.id)}
         <div class="grow">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
-          <div class="s">${x.r && !x.r.none ? `<b class="score">★ ${x.r.v.toFixed(1)}</b> · ${x.r.n.toLocaleString()} 人評分` : 'TMDB 評分人數不足'}</div>
+          <div class="s">${line || '評分資料不足'}</div>
           <div class="s">台中 ${x.ths} 間 · 下一場 ${when}</div>
         </div>
-        ${x.r?.id ? `<button class="info-btn" data-action="detail" data-id="${x.r.id}" aria-label="電影介紹">ⓘ</button>` : ''}
       </div>`;
   };
   const progress = RT.running ? `<p class="hint">正在比對 TMDB 評分… ${RT.done}/${RT.total}</p>`
     : RT.error ? `<p class="hint" style="color:var(--red)">${esc(errText(RT.error))}</p>` : '';
   return `${chips}${progress}
     ${shown.length ? `<div class="list">${shown.map(row).join('')}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有符合的電影</div>')}
-    ${state.minRating === 0 && unrated.length ? `<div class="section-label">評分人數太少</div><div class="list">${unrated.map(row).join('')}</div>` : ''}
-    <p class="hint">評分來自 TMDB（滿分 10），片名自動比對，偶爾可能對錯片。點 ⓘ 看電影介紹。</p>
-    <p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+    ${state.minRating === 0 && unrated.length ? `<div class="section-label">沒有 TMDB／IMDb 評分</div><div class="list">${unrated.map(row).join('')}</div>` : ''}
+    <p class="hint">分數為 10 分制：有 TMDB 評分用 TMDB 排序，沒有就用 IMDb。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示；IMDb、PTT 每天更新一次${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
+    <p class="credit">電影資料來自 TMDB、IMDb（OMDb）、PTT movie 版。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }
+const fmtUpd = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${hhmm(d)}`; };
 
 /* ----- 第六區：找熱門 ----- */
 // Google 沒有公開搜尋次數，改用：台中未來 7 天的排片數（影城會多排熱門片），或 TMDB 熱門度
@@ -1592,6 +1626,7 @@ handleSetupHash();
 history.replaceState({ view: 'home', idx: 0 }, '');
 render();
 loadShowtimes();
+loadExtraRatings();
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - ST.fetchedAt > 30 * 60 * 1000) loadShowtimes(true);
