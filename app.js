@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -119,7 +119,7 @@ async function openDetail(id, push = true) {
   try {
     const d = await tmdb(`/movie/${id}`, {
       append_to_response: 'credits,videos,release_dates',
-      include_video_language: 'zh,en,null',
+      include_video_language: 'zh-TW,zh,en,null',
     });
     if (!d.overview) {
       try { const en = await tmdb(`/movie/${id}`, { language: 'en-US' }); d.overview = en.overview; d.overviewEn = true; } catch {}
@@ -168,7 +168,11 @@ function detailHTML(d) {
   const videos = (d.videos?.results || []).filter(v => v.site === 'YouTube');
   // 官方預告片：中文優先，沒有就英文，再沒有就任何預告
   const tr = videos.filter(v => v.type === 'Trailer').sort((a, b) => (b.official ? 1 : 0) - (a.official ? 1 : 0));
-  const trailer = tr.find(v => v.iso_639_1 === 'zh') || tr.find(v => v.iso_639_1 === 'en') || tr[0] || videos.find(v => v.type === 'Teaser');
+  // 只用中文版：台灣 > 香港 > 中國 > 其他中文；TMDB 沒有中文預告就改開 YouTube 搜尋（台灣片商多有中文字幕版）
+  const zh = [...tr, ...videos.filter(v => v.type === 'Teaser')].filter(v => v.iso_639_1 === 'zh');
+  const trailer = ['TW', 'HK', 'CN'].map(c => zh.find(v => v.iso_3166_1 === c)).find(Boolean) || zh[0];
+  const trailerUrl = trailer ? `https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${d.title} 官方預告`)}`;
   const twDate = tw?.release_dates?.find(x => x.type === 3)?.release_date || tw?.release_dates?.find(x => x.type === 2)?.release_date || tw?.release_dates?.[0]?.release_date || '';
   let dn = null; try { dn = new Intl.DisplayNames(['zh-Hant-TW'], { type: 'language' }); } catch {}
   const langName = c => LANGS[c] || (dn && dn.of(c)) || c.toUpperCase();
@@ -210,7 +214,7 @@ function detailHTML(d) {
       ${d.genres?.length ? `<div class="genres">${d.genres.map(g => `<span>${esc(g.name)}</span>`).join('')}</div>` : ''}
       <div class="actions">
         <a class="btn" href="#showtimes" data-action="scroll-showtimes">🎟 台中場次</a>
-        ${trailer ? `<a class="btn secondary" href="https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}" target="_blank" rel="noopener">▶ 官方預告片</a>` : ''}
+        <a class="btn secondary" href="${trailerUrl}" target="_blank" rel="noopener">▶ ${trailer ? '官方預告片' : '搜尋中文預告'}</a>
       </div>
 
       ${d.overview ? `<div class="h2">劇情簡介</div>
