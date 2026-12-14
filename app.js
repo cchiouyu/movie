@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -112,7 +112,7 @@ async function openDetail(id, push = true) {
   el.hidden = false;
   el.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if (push) history.pushState({ ...(history.state || {}), detail: id }, '');
+  if (push) navPush({ ...navCur(), detail: id });
   el.innerHTML = `${sheetBar('')}<div class="spinner" style="margin-top:120px"></div>`;
   try {
     const d = await tmdb(`/movie/${id}`, {
@@ -415,7 +415,7 @@ function openShowtimes(filmId, push = true, opts = {}) {
   const el = $('#st-sheet');
   el.hidden = false;
   document.body.style.overflow = 'hidden';
-  if (push) history.pushState({ ...(history.state || {}), st: filmId }, '');
+  if (push) navPush({ ...navCur(), st: filmId });
   renderStSheet();
   el.scrollTop = 0;
 }
@@ -601,7 +601,7 @@ function keepChips(root, doRender) {
 function goView(v, extra = {}) {
   Object.assign(state, { th: null }, extra);
   state.view = v;
-  history.pushState({ view: v, th: state.th }, '');
+  navPush({ view: v, th: state.th });
   window.scrollTo(0, 0);
   render();
 }
@@ -1417,10 +1417,10 @@ document.addEventListener('click', e => {
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
   else if (act === 'close-settings') closeSettings();
-  else if (act === 'close-detail') { if (history.state?.detail) history.back(); else closeDetail(); }
+  else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
-  else if (act === 'close-st') { if (history.state?.st) history.back(); else closeShowtimes(); }
+  else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
   else if (act === 'date') { ST.date = a.dataset.date; render(); }
   else if (act === 'st-date') { ST.date = a.dataset.date; renderStSheet(); render(); }
   else if (act === 'st-ver') { ST.ver = a.dataset.ver; renderStSheet(); }
@@ -1477,15 +1477,29 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (!$('#settings').hidden) closeSettings();
-    else if (!$('#st-sheet').hidden) history.state?.st ? history.back() : closeShowtimes();
-    else if (!$('#detail').hidden) history.state?.detail ? history.back() : closeDetail();
+    else if (!$('#st-sheet').hidden) navCur().st ? history.back() : closeShowtimes();
+    else if (!$('#detail').hidden) navCur().detail ? history.back() : closeDetail();
     else if (state.view !== 'home') history.back();
   }
 });
 
 // 支援 iOS 左滑返回 / 瀏覽器返回鍵
+// 導覽紀錄自己記在 NAV.stack；瀏覽器歷史永遠只有「底」和「頂」兩筆，停在頂那筆。
+// 返回時瀏覽器退到底那筆 → 這裡退一層，再 pushState 回到頂。pushState 會清掉「前進」紀錄，
+// 所以回上一頁之後，從右邊緣往左滑不會再跳回剛剛那頁。
+const NAV = { stack: [{ view: 'home' }] };
+const navCur = () => NAV.stack[NAV.stack.length - 1];
+function navPush(st) {
+  NAV.stack.push(st);
+  history.replaceState({ top: true }, '');
+}
 window.addEventListener('popstate', ev => {
-  const st = ev.state || {};
+  if (ev.state?.top) return;                 // 不該發生（沒有前進紀錄）；保險起見不動
+  if (NAV.stack.length > 1) NAV.stack.pop();
+  history.pushState({ top: true }, '');
+  applyNav(navCur());
+});
+function applyNav(st) {
   if (!st.st && !$('#st-sheet').hidden) closeShowtimes();
   if (st.detail) { if (state.detailId !== st.detail) openDetail(st.detail, false); }
   else if (!$('#detail').hidden) closeDetail();
@@ -1496,7 +1510,7 @@ window.addEventListener('popstate', ev => {
     window.scrollTo(0, 0);
     render();
   }
-});
+}
 
 // 每分鐘更新「已開演」「幾分鐘後」
 setInterval(() => {
@@ -1514,7 +1528,8 @@ $('#detail').addEventListener('scroll', e => {
 $('#btn-settings').addEventListener('click', openSettings);
 $('#btn-back').addEventListener('click', () => history.back());
 handleSetupHash();
-history.replaceState({ view: 'home' }, '');
+history.replaceState({ base: true }, '');
+history.pushState({ top: true }, '');
 render();
 loadShowtimes();
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
