@@ -571,7 +571,7 @@ function renderHome() {
   };
   const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot', 'soon'].map((k, i) => `
     <button class="tile t${i + 1}" data-action="go" data-view="${k}">
-      <img class="bg" src="img/home/${VIEWS[k].img}-bg.webp" alt="" decoding="async" ${i > 3 ? 'loading="lazy"' : ''}>
+      <img class="bg" src="img/home/${VIEWS[k].img}-bg.webp?v=2" alt="" decoding="async" ${i > 3 ? 'loading="lazy"' : ''}>
       <img class="ic" src="img/home/${VIEWS[k].img}-icon.webp" alt="" decoding="async">
       <span class="grow"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>
       <span class="chev">›</span>
