@@ -45,9 +45,12 @@ echo "== 設定預算通知（超過門檻會寄信給你）"
 BA=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)' | sed 's|billingAccounts/||')
 CUR=$(gcloud billing accounts describe "$BA" --format='value(currencyCode)' 2>/dev/null || echo USD)
 if [ "$CUR" = "TWD" ]; then AMT=30TWD; else AMT=1USD; fi
-gcloud billing budgets create --billing-account="$BA" --display-name="movie-relay 預算" \
+if gcloud billing budgets list --billing-account="$BA" --format='value(displayName)' 2>/dev/null | grep -q 'movie-relay'; then
+  echo "（已經有預算通知，略過）"
+else gcloud billing budgets create --billing-account="$BA" --display-name="movie-relay 預算" \
   --budget-amount="$AMT" --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 \
   && echo "預算通知：$AMT" || echo "（預算通知沒設定成功，可以之後在「帳單 → 預算與快訊」手動設定）"
+fi
 
 echo "== 測試"
 curl -s "$URL/health"; echo
