@@ -24,7 +24,7 @@ const state = {
   th: null,          // 影城區：選中的影城
   slot: 'soon',      // 時段區
   from: 19, to: 23,  // 時段區：自訂
-  hall: null,        // 特殊廳區
+  halls: [],        // 特殊廳區（可多選）
   hallCat: null,
   minRating: 7,      // 評價區
   hotAll: false,
@@ -448,7 +448,7 @@ function renderStSheet() {
       </a>`;
   }).join('');
 
-  el.innerHTML = `<div class="sheet-bar solid safe-top">
+  const html = `<div class="sheet-bar solid safe-top">
       <button class="round-btn" data-action="close-st" aria-label="返回">‹</button>
       <span style="width:36px"></span>
     </div>
@@ -480,6 +480,7 @@ function renderStSheet() {
       <p class="hint">時間下方是依片長估算的散場時間（不含廣告）。點場次會開啟該影城的官網訂票。</p>
       <p class="credit">場次資料來自各影城官網與開眼電影網，實際場次以各影城官網為準。</p>
     </div>`;
+  keepChips(el, () => { el.innerHTML = html; });
   el.scrollTop = y;
 }
 
@@ -503,15 +504,35 @@ function render() {
         $('#st-results', view).replaceWith($('#st-results', tmp));
         view.querySelectorAll('.shelf').forEach(el => { const x = pos[$('h3', el).textContent]; if (x) $('.hscroll', el).scrollLeft = x; });
         const head = $('#st-head', tmp);
-        if (head && $('#st-head', view)) $('#st-head', view).replaceWith(head);
+        if (head && $('#st-head', view)) keepChips(view, () => $('#st-head', view).replaceWith(head));
         return;
       }
     }
-    view.innerHTML = html;
+    keepChips(view, () => { view.innerHTML = html; });
     return;
   }
   const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView, hot: renderHotView }[v];
-  view.innerHTML = fn();
+  keepChips(view, () => { view.innerHTML = fn(); });
+}
+
+// 重畫時保留每一排選項（.chips）的橫向捲動位置；剛點的那顆若在畫面外，只帶進來，不捲回開頭
+let lastChip = null;
+const chipRowKey = (el, i) => el.dataset.key || `${el.querySelector('[data-action]')?.dataset.action || ''}#${i}`;
+function keepChips(root, doRender) {
+  const pos = {};
+  root.querySelectorAll('.chips').forEach((el, i) => { pos[chipRowKey(el, i)] = el.scrollLeft; });
+  doRender();
+  root.querySelectorAll('.chips').forEach((el, i) => { const x = pos[chipRowKey(el, i)]; if (x) el.scrollLeft = x; });
+  if (lastChip) {
+    const c = [...root.querySelectorAll('.chips .chip')].find(b => b.dataset.action === lastChip.act && b.dataset[lastChip.k] === lastChip.v);
+    if (c) {
+      const row = c.closest('.chips');
+      const l = c.offsetLeft - row.offsetLeft, r = l + c.offsetWidth;
+      if (l < row.scrollLeft) row.scrollLeft = l - 12;
+      else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 12;
+    }
+    lastChip = null;
+  }
 }
 
 function goView(v, extra = {}) {
@@ -829,7 +850,6 @@ function hallStats(list) {
   }
   return new Map([...m.entries()].sort((a, b) => b[1] - a[1]));
 }
-const isHall = (s, k) => s.v.some(v => verClass(v) === 'special' && hallKey(v) === k);
 function renderHallView() {
   const wait = needData();
   if (wait) return wait;
@@ -841,12 +861,15 @@ function renderHallView() {
   const cats = new Map();
   for (const [k, n] of stats) { const c = hallCat(k); cats.set(c, (cats.get(c) || 0) + n); }
   const catOrder = [...HALL_CATS.map(([c]) => c), '其他'].filter(c => cats.has(c));
-  if (!state.hall || !stats.has(state.hall)) state.hall = null;
-  if (!catOrder.includes(state.hallCat)) state.hallCat = state.hall ? hallCat(state.hall) : catOrder[0];
-  if (!state.hall || hallCat(state.hall) !== state.hallCat) state.hall = [...stats.keys()].find(k => hallCat(k) === state.hallCat);
+  if (!catOrder.includes(state.hallCat)) state.hallCat = catOrder[0];
+  const catHalls = [...stats.keys()].filter(k => hallCat(k) === state.hallCat);
+  // 廳別可多選；一個都沒選就看這個分類的全部廳
+  state.halls = (state.halls || []).filter(k => catHalls.includes(k));
+  const picked = state.halls.length ? state.halls : catHalls;
   const chips = `<div class="chips">${catOrder.map(c => `<button class="chip ${c === state.hallCat ? 'on' : ''}" data-action="hall-cat" data-cat="${esc(c)}">${esc(c)} <span class="n">${cats.get(c)}</span></button>`).join('')}</div>
-    <div class="chips">${[...stats.entries()].filter(([k]) => hallCat(k) === state.hallCat).map(([k, n]) => `<button class="chip v-special ${k === state.hall ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join('')}</div>`;
-  const mine = ST.data.shows.filter(s => isHall(s, state.hall));
+    <div class="chips" data-key="halls-${esc(state.hallCat)}">${catHalls.map(k => `<button class="chip v-special ${state.halls.includes(k) ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${stats.get(k)}</span></button>`).join('')}</div>`;
+  const hallsOf = s => [...new Set(s.v.filter(v => verClass(v) === 'special').map(hallKey))].filter(k => picked.includes(k));
+  const mine = ST.data.shows.filter(s => hallsOf(s).length);
   const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
   pickDate(dates);
   const day = mine.filter(s => s.d === ST.date);
@@ -857,7 +880,7 @@ function renderHallView() {
     .sort((a, b) => (!!b.next - !!a.next) || (a.next?.start || 0) - (b.next?.start || 0));
   const cards = films.map(({ fid, list, next }) => {
     const f = ST.data.filmById[fid];
-    const times = list.map(s => `<span class="tchip ${s.start <= now ? 'past' : ''}">${s.time}<small>${esc(shortTh(ST.data.theaterById[s.t]?.name))}</small></span>`).join('');
+    const times = list.map(s => `<span class="tchip ${s.start <= now ? 'past' : ''}">${s.time}<small>${esc(shortTh(ST.data.theaterById[s.t]?.name))}</small>${picked.length > 1 ? `<small class="hl">${esc(hallsOf(s).join('/'))}</small>` : ''}</span>`).join('');
     return `<div class="fcard ${next ? '' : 'past'}" data-action="open-st" data-film="${esc(fid)}" data-date="${ST.date}" data-ver="_special">
         ${miniPoster(fid)}
         <div class="bd">
@@ -869,7 +892,7 @@ function renderHallView() {
   }).join('');
   const nTh = new Set(day.map(s => s.t)).size;
   return `${chips}${dateChips(dates)}
-    <div class="sec-h"><b>${esc(state.hall)}</b><span>${nTh} 間影城 · ${day.length} 場</span></div>
+    <div class="sec-h"><b>${esc(state.halls.length ? state.halls.join('、') : `${state.hallCat}（全部）`)}</b><span>${nTh} 間影城 · ${day.length} 場</span></div>
     ${films.length ? cards : '<div class="empty">這天沒有場次</div>'}
     ${CREDIT}`;
 }
@@ -1249,6 +1272,9 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-action]');
   if (!a) return;
   const act = a.dataset.action;
+  // 記下剛點的選項，重畫後若在畫面外才帶進來
+  if (a.classList.contains('chip')) { const k = Object.keys(a.dataset).find(x => x !== 'action'); lastChip = { act, k, v: k ? a.dataset[k] : undefined }; }
+  else lastChip = null;
   if (act === 'go') goView(a.dataset.view);
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
@@ -1263,8 +1289,12 @@ document.addEventListener('click', e => {
   else if (act === 'st-started') { ST.showStarted = !ST.showStarted; renderStSheet(); }
   else if (act === 'st-reload') loadShowtimes(true);
   else if (act === 'slot') { state.slot = a.dataset.slot; render(); }
-  else if (act === 'hall') { state.hall = a.dataset.hall; render(); }
-  else if (act === 'hall-cat') { state.hallCat = a.dataset.cat; state.hall = null; render(); }
+  else if (act === 'hall') {
+    const k = a.dataset.hall, hs = state.halls || [];
+    state.halls = hs.includes(k) ? hs.filter(x => x !== k) : [...hs, k];
+    render();
+  }
+  else if (act === 'hall-cat') { if (state.hallCat !== a.dataset.cat) state.halls = []; state.hallCat = a.dataset.cat; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'hot-all') { state.hotAll = true; render(); }

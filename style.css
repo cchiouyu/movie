@@ -312,6 +312,7 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
   font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .tchip small { font-size: 10px; font-weight: 600; color: var(--sub); margin-top: 1px; }
+.tchip small.hl { color: var(--yellow, #f5c518); }
 .tchip.sp { background: transparent; box-shadow: inset 0 0 0 1px rgba(255,214,10,.5); color: var(--yellow); }
 .tchip.sp small { color: var(--yellow); }
 .tchip.past { opacity: .35; }
