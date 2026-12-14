@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -106,9 +106,11 @@ function noKeyHTML() {
 }
 
 /* ===== 詳細頁 ===== */
+let sheetZ = 50;
 async function openDetail(id, push = true) {
   state.detailId = id;
   const el = $('#detail');
+  el.style.zIndex = ++sheetZ;               // 後開的頁蓋在上面（從場次頁點電影介紹）
   el.hidden = false;
   el.scrollTop = 0;
   document.body.style.overflow = 'hidden';
@@ -131,6 +133,21 @@ async function openDetail(id, push = true) {
   }
 }
 
+// 第八區：電影介紹（台中場次的片 → 用 TMDB 比對到的那部片開介紹頁）
+async function openFilmInfo(fid) {
+  const f = ST.data?.filmById[fid];
+  if (!f) return;
+  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
+  let c = RT.cache[fid];
+  if (!c?.id) {
+    toast('查詢中…');
+    try { c = await tmdbMatch(f); RT.cache[fid] = c; save(LS.rate, RT.cache); }
+    catch (e) { toast(errText(e)); return; }
+  }
+  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
+  openDetail(c.id);
+}
+
 function closeDetail() {
   state.detailId = null;
   const el = $('#detail');
@@ -149,8 +166,15 @@ function detailHTML(d) {
   const cert = tw?.release_dates?.find(x => x.certification)?.certification || '';
   const twRelease = tw?.release_dates?.find(x => x.type === 3)?.release_date?.slice(0, 10) || d.release_date;
   const videos = (d.videos?.results || []).filter(v => v.site === 'YouTube');
-  const trailer = videos.find(v => v.type === 'Trailer' && v.iso_639_1 === 'zh')
-    || videos.find(v => v.type === 'Trailer') || videos[0];
+  // 官方預告片：中文優先，沒有就英文，再沒有就任何預告
+  const tr = videos.filter(v => v.type === 'Trailer').sort((a, b) => (b.official ? 1 : 0) - (a.official ? 1 : 0));
+  const trailer = tr.find(v => v.iso_639_1 === 'zh') || tr.find(v => v.iso_639_1 === 'en') || tr[0] || videos.find(v => v.type === 'Teaser');
+  const twDate = tw?.release_dates?.find(x => x.type === 3)?.release_date || tw?.release_dates?.find(x => x.type === 2)?.release_date || tw?.release_dates?.[0]?.release_date || '';
+  let dn = null; try { dn = new Intl.DisplayNames(['zh-Hant-TW'], { type: 'language' }); } catch {}
+  const langName = c => LANGS[c] || (dn && dn.of(c)) || c.toUpperCase();
+  const langs = [d.original_language ? langName(d.original_language) : '',
+    ...(d.spoken_languages || []).filter(l => l.iso_639_1 && l.iso_639_1 !== 'xx').map(l => langName(l.iso_639_1))];
+  const langText = [...new Set(langs.filter(Boolean))].join('、');
   const cast = (d.credits?.cast || []).slice(0, 15);
   const directors = (d.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name);
   const runtime = d.runtime ? `${Math.floor(d.runtime / 60) ? Math.floor(d.runtime / 60) + ' 小時 ' : ''}${d.runtime % 60} 分` : '';
@@ -186,14 +210,21 @@ function detailHTML(d) {
       ${d.genres?.length ? `<div class="genres">${d.genres.map(g => `<span>${esc(g.name)}</span>`).join('')}</div>` : ''}
       <div class="actions">
         <a class="btn" href="#showtimes" data-action="scroll-showtimes">🎟 台中場次</a>
-        ${trailer ? `<a class="btn secondary" href="https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}" target="_blank" rel="noopener">▶ 預告片</a>`
-                  : `<span class="btn secondary" style="opacity:.4">沒有預告片</span>`}
+        ${trailer ? `<a class="btn secondary" href="https://www.youtube.com/watch?v=${encodeURIComponent(trailer.key)}" target="_blank" rel="noopener">▶ 官方預告片</a>` : ''}
       </div>
 
-      <div class="h2">劇情簡介</div>
-      <div class="overview">${d.overview ? esc(d.overview) : '暫無簡介'}</div>
-      ${d.overviewEn ? '<p class="hint">（尚無中文簡介，顯示英文版本）</p>' : ''}
-      ${directors.length ? `<p class="hint" style="font-size:13px;margin-top:12px">導演：${esc(directors.join('、'))}</p>` : ''}
+      ${d.overview ? `<div class="h2">劇情簡介</div>
+      <div class="overview">${esc(d.overview)}</div>
+      ${d.overviewEn ? '<p class="hint">（尚無中文簡介，顯示英文版本）</p>' : ''}` : ''}
+
+      ${(() => {
+        const rows = [
+          ['語言', langText], ['片長', runtime], ['台灣上映', twDate ? fmtDate(twDate.slice(0, 10)) : ''],
+          ['級別', cert], ['導演', directors.join('、')],
+          ['主要演員', cast.slice(0, 5).map(c => c.name).join('、')],
+        ].filter(([, v]) => v);
+        return rows.length ? `<div class="h2">電影資訊</div><div class="list info-list">${rows.map(([k, v]) => `<div class="row"><div class="k">${k}</div><div class="grow">${esc(v)}</div></div>`).join('')}</div>` : '';
+      })()}
 
       ${cast.length ? `<div class="h2">演員</div><div class="cast">${cast.map(c => `<div class="p">
           <div class="ph" style="${c.profile_path ? `background-image:url('${IMG}w185${esc(c.profile_path)}')` : ''}">${c.profile_path ? '' : '👤'}</div>
@@ -373,7 +404,7 @@ function showTags(s) {
 function miniPoster(fid) {
   const r = RT.cache[fid];
   const f = ST.data?.filmById[fid];
-  return `<div class="mini">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span>${esc(f?.title || '')}</span>`}</div>`;
+  return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span>${esc(f?.title || '')}</span>`}<i class="mi">i</i></div>`;
 }
 const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
 function ratingBadge(rating) {
@@ -413,6 +444,7 @@ function openShowtimes(filmId, push = true, opts = {}) {
   if (opts.date) ST.date = opts.date;
   ensureDate(filmId);
   const el = $('#st-sheet');
+  el.style.zIndex = ++sheetZ;
   el.hidden = false;
   document.body.style.overflow = 'hidden';
   if (push) navPush({ ...navCur(), st: filmId });
@@ -521,6 +553,7 @@ function renderStSheet() {
         <div class="grow">
           <h2 class="d-title">${esc(f.title)} ${ratingBadge(f.rating)}</h2>
           <div class="d-meta">${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
+          <button class="linkbtn info-link" data-action="film-info" data-film="${esc(f.id)}">電影介紹 ›</button>
         </div>
       </div>
       <div class="chips">${dates.map(d => `<button class="chip ${d === ST.date ? 'on' : ''}" data-action="st-date" data-date="${d}">${dateLabel(d)}</button>`).join('')}</div>
@@ -701,6 +734,7 @@ function posterCard(x, { dateNote = '' } = {}) {
   const meta = [x.lang, f.runtime ? `${f.runtime}分` : ''].filter(Boolean).join(' · ');
   return `<button class="pcard ${x.up || dateNote ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}" ${x.first ? `data-date="${x.first.d}"` : ''}>
       <div class="poster">${img}
+        <span class="info-pill" data-action="film-info" data-film="${esc(f.id)}">介紹</span>
         ${rs ? `<span class="rb rate r-${rs.replace(/\d+/, '')}">${rs}</span>` : ''}
         ${x.r && !x.r.none && x.r.n >= 10 ? `<span class="badge">★ ${x.r.v.toFixed(1)}</span>` : ''}
       </div>
@@ -1418,6 +1452,7 @@ document.addEventListener('click', e => {
   else if (act === 'close-settings') closeSettings();
   else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
+  else if (act === 'film-info') openFilmInfo(a.dataset.film);
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
   else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
   else if (act === 'date') { ST.date = a.dataset.date; render(); }
