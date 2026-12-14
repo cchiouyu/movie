@@ -30,6 +30,9 @@ a { color: var(--blue); text-decoration: none; }
 [hidden] { display: none !important; }
 
 .safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
+/* iOS 主畫面 App 會在狀態列下緣加一段變暗/模糊的漸層（捲動邊緣效果），範圍超出狀態列本身；
+   標題列多往下推一段，讓標題和黑柴完整落在漸層下面 */
+.topbar.safe-top, .sheet-bar.safe-top { padding-top: calc(max(env(safe-area-inset-top), 12px) + 14px); }
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 8px); }
 
 /* 頂部 */
