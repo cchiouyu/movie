@@ -11,12 +11,26 @@ echo "== 專案：$PROJECT"
 echo "== 啟用需要的服務（第一次約 1 分鐘）"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com billingbudgets.googleapis.com
 
+echo "== 給建置用的服務帳號權限（新專案預設可能沒有）"
+NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+SA="$NUM-compute@developer.gserviceaccount.com"
+for ROLE in roles/run.builder roles/logging.logWriter roles/artifactregistry.writer roles/storage.objectViewer; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" --condition=None --quiet >/dev/null \
+    && echo "  OK $ROLE" || echo "  （$ROLE 設定失敗，繼續）"
+done
+sleep 20
+
 TOKEN=$(openssl rand -hex 24)
 echo "== 部署代抓服務到台灣機房 asia-east1（約 2～3 分鐘）"
 cd "$(dirname "$0")"
 gcloud run deploy movie-relay --source . --region asia-east1 \
   --allow-unauthenticated --max-instances 1 --memory 256Mi --cpu 1 \
-  --set-env-vars "RELAY_TOKEN=$TOKEN" --quiet
+  --set-env-vars "RELAY_TOKEN=$TOKEN" --quiet || {
+  echo; echo "== 部署失敗，以下是建置紀錄最後幾行（請截圖給 Claude）"
+  BID=$(gcloud builds list --region asia-east1 --limit 1 --format='value(id)')
+  gcloud builds log "$BID" --region asia-east1 2>&1 | tail -25
+  exit 1
+}
 URL=$(gcloud run services describe movie-relay --region asia-east1 --format='value(status.url)')
 
 echo "== 設定預算通知（超過門檻會寄信給你）"
