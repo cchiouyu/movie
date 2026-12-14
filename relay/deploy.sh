@@ -20,7 +20,15 @@ for ROLE in roles/run.builder roles/logging.logWriter roles/artifactregistry.wri
 done
 sleep 20
 
-TOKEN=$(openssl rand -hex 24)
+# 已經部署過就沿用原本的金鑰（GitHub 上存的不用改）
+TOKEN=$(gcloud run services describe movie-relay --region asia-east1 --format=json 2>/dev/null | python3 -c '
+import json,sys
+try:
+  for e in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]):
+    if e["name"]=="RELAY_TOKEN": print(e["value"])
+except Exception: pass')
+OLD=1
+if [ -z "$TOKEN" ]; then TOKEN=$(openssl rand -hex 24); OLD=0; fi
 echo "== 部署代抓服務到台灣機房 asia-east1（約 2～3 分鐘）"
 cd "$(dirname "$0")"
 gcloud run deploy movie-relay --source . --region asia-east1 \
@@ -44,6 +52,12 @@ gcloud billing budgets create --billing-account="$BA" --display-name="movie-rela
 echo "== 測試"
 curl -s "$URL/health"; echo
 echo
+if [ "$OLD" = 1 ]; then
+  echo "=============================================="
+  echo "更新完成！金鑰沒變，GitHub 上的設定不用改。"
+  echo "=============================================="
+  exit 0
+fi
 echo "=============================================="
 echo "完成！請把下面兩個值存到 GitHub："
 echo "repo → Settings → Secrets and variables → Actions → New repository secret"
