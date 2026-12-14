@@ -287,21 +287,24 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 /* 首頁五大區 */
 .tiles { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .tile {
-  position: relative; overflow: hidden; isolation: isolate;
-  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 116px; text-align: left;
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; text-align: left;
   padding: 16px; border-radius: 18px; background: var(--card); color: #fff;
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1.5px solid var(--tc, rgba(255,255,255,.1));
 }
-/* 插圖填滿整張卡片；左側疊一層卡片底色往右漸變成透明，讓圖從左到右浮現、左邊文字看得清楚 */
-.tile .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; z-index: -2; pointer-events: none; }
-.tile::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, rgba(28,28,30,.97) 0%, rgba(28,28,30,.9) 30%, rgba(28,28,30,.55) 52%, rgba(28,28,30,0) 78%); }
-.tile:active { opacity: .8; }
+.tile:active { opacity: .7; }
 .tile .ic { width: 56px; height: 56px; flex: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-.tile .grow { flex: 0 1 auto; max-width: 52%; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.tile .tt { font-size: 19px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.tile .ts { font-size: 12.5px; color: rgba(235,235,245,.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
-.tile .chev { margin-left: auto; color: #fff; font-size: 22px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.tile .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tile .tt { font-size: 19px; font-weight: 800; color: #fff; }
+.tile .ts { font-size: 12.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .chev { color: var(--sub); font-size: 22px; }
+/* 每區用自己圖示的主題色當框線 */
+.tile.t1 { --tc: rgba(90,169,255,.55); }   /* 找電影：藍 */
+.tile.t2 { --tc: rgba(48,209,160,.55); }   /* 找時段：綠 */
+.tile.t3 { --tc: rgba(217,160,74,.6); }    /* 找影城：金棕 */
+.tile.t4 { --tc: rgba(191,90,242,.6); }    /* 找特殊廳：紫 */
+.tile.t5 { --tc: rgba(255,204,64,.55); }   /* 找好評：金 */
+.tile.t6 { --tc: rgba(255,106,61,.6); }    /* 找熱門：橘紅 */
+.tile.t7 { --tc: rgba(79,195,220,.55); }   /* 找即將上映：青藍 */
 
 /* 影城區：每部片一張卡、時間排一排 */
 .fcard { display: flex; gap: 12px; background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
