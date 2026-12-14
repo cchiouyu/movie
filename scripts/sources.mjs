@@ -246,6 +246,54 @@ export async function ace() {
   return out;
 }
 
+/* ===== in89 豐原 in89cinemax.com ===== */
+// 網頁是 Vue，場次從 fengyuan.in89.com.tw 的 API 讀（不需登入）
+export async function in89() {
+  const API = 'https://fengyuan.in89.com.tw/api/';
+  const post = async (page, form) => {
+    const res = await fetch(`${API}${page}?method=${form.method}`, {
+      method: 'POST',
+      headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form).toString(),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw new Error(`in89 HTTP ${res.status}`);
+    return res.json();
+  };
+  const sid = (await post('api_member.php', { method: 'getSessionID' })).data;
+  const data = await post('api_movie.php', { method: 'getStagesByDate', session_id: sid, tk: Date.now() });
+  if (!data?.movies || !data?.stages) throw new Error('in89：格式不同');
+  const stages = [];
+  const walk = o => {
+    if (Array.isArray(o)) for (const x of o) { if (x && x.movie_show_time) stages.push(x); else walk(x); }
+    else if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v);
+  };
+  walk(data.stages);
+  // 同一部片有不同語言版本時才標語言
+  const langs = {};
+  for (const m of Object.values(data.movies)) (langs[m.movie_group_id] ||= new Set()).add(m.movie_lang_desc);
+  const seen = new Set(), out = [];
+  for (const st of stages) {
+    if (seen.has(st.stage_id)) continue;
+    seen.add(st.stage_id);
+    const m = data.movies[st.movie_id];
+    if (!m) continue;
+    const labels = [];
+    const play = String(m.movie_play_desc || '').replace(/2D|數位/g, '').trim();
+    if (play) labels.push(play);
+    if (langs[m.movie_group_id].size > 1 && m.movie_lang_desc) labels.push(langLabel(m.movie_lang_desc + '版'));
+    const roomName = String(st.theater_film_name || '').trim();
+    let room = null;
+    if (/^\d+廳$/.test(roomName)) room = String(+roomName.replace('廳', '')) + '廳';
+    else if (roomName) labels.push(roomName); // BOOM廳 等特別廳
+    // movie_show_time 是實際時間；凌晨場照開眼的習慣算前一天
+    let [d, t] = st.movie_show_time.split(' ');
+    if (+t.slice(0, 2) < 5) d = addDays(d, -1);
+    out.push({ title: m.movie_group_name, d, time: t.slice(0, 5), labels, room, runtime: m.play_duration || null });
+  }
+  return out;
+}
+
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
@@ -254,5 +302,6 @@ export const OFFICIAL = {
   '台中大遠百威秀影城': { name: '威秀官網', fn: vieshow(['TZ']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中老虎城威秀': { name: '威秀官網', fn: vieshow(['TT01', 'TT02']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中iFG遠雄廣場威秀影城': { name: '威秀官網', fn: vieshow(['MM']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台中豐原in89豪華影城': { name: 'in89官網', fn: in89, site: 'https://www.in89cinemax.com/film_list.aspx?TheaterId=15' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
 };
