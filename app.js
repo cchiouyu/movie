@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1483,20 +1483,27 @@ document.addEventListener('keydown', e => {
 });
 
 // 支援 iOS 左滑返回 / 瀏覽器返回鍵
-// 導覽紀錄自己記在 NAV.stack；瀏覽器歷史永遠只有「底」和「頂」兩筆，停在頂那筆。
-// 返回時瀏覽器退到底那筆 → 這裡退一層，再 pushState 回到頂。pushState 會清掉「前進」紀錄，
-// 所以回上一頁之後，從右邊緣往左滑不會再跳回剛剛那頁。
-const NAV = { stack: [{ view: 'home' }] };
-const navCur = () => NAV.stack[NAV.stack.length - 1];
+// 每一頁都是真的瀏覽器歷史紀錄（iOS 左滑返回時看到的上一頁快照才會正確）。
+// 每筆紀錄帶 idx；返回之後如果被「前進」手勢帶回後面的頁，就立刻退回原本那頁，不切換畫面。
+// （v1.22 改成只留兩筆紀錄的做法，會讓 iOS 返回手勢顯示空白快照而變黑畫面，已改掉）
+const NAV = { idx: 0, cur: { view: 'home', idx: 0 }, bouncing: false };
+const navCur = () => NAV.cur;
 function navPush(st) {
-  NAV.stack.push(st);
-  history.replaceState({ top: true }, '');
+  st = { ...st, idx: NAV.idx + 1 };
+  NAV.idx = st.idx; NAV.cur = st;
+  history.pushState(st, '');
 }
 window.addEventListener('popstate', ev => {
-  if (ev.state?.top) return;                 // 不該發生（沒有前進紀錄）；保險起見不動
-  if (NAV.stack.length > 1) NAV.stack.pop();
-  history.pushState({ top: true }, '');
-  applyNav(navCur());
+  const st = ev.state || { view: 'home', idx: 0 };
+  const idx = st.idx || 0;
+  if (NAV.bouncing) { if (idx === NAV.idx) NAV.bouncing = false; return; }
+  if (idx > NAV.idx) {                       // 前進手勢：不理它，退回原本那頁
+    NAV.bouncing = true;
+    history.go(NAV.idx - idx);
+    return;
+  }
+  NAV.idx = idx; NAV.cur = st;
+  applyNav(st);
 });
 function applyNav(st) {
   if (!st.st && !$('#st-sheet').hidden) closeShowtimes();
@@ -1527,8 +1534,7 @@ $('#detail').addEventListener('scroll', e => {
 $('#btn-settings').addEventListener('click', openSettings);
 $('#btn-back').addEventListener('click', () => history.back());
 handleSetupHash();
-history.replaceState({ base: true }, '');
-history.pushState({ top: true }, '');
+history.replaceState({ view: 'home', idx: 0 }, '');
 render();
 loadShowtimes();
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
