@@ -469,7 +469,11 @@ function render() {
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
       if ($('#st-results', tmp)) {
+        // 重畫時保留每一列橫向捲動的位置
+        const pos = {};
+        view.querySelectorAll('.shelf').forEach(el => { pos[$('h3', el).textContent] = $('.hscroll', el).scrollLeft; });
         $('#st-results', view).replaceWith($('#st-results', tmp));
+        view.querySelectorAll('.shelf').forEach(el => { const x = pos[$('h3', el).textContent]; if (x) $('.hscroll', el).scrollLeft = x; });
         const head = $('#st-head', tmp);
         if (head && $('#st-head', view)) $('#st-head', view).replaceWith(head);
         return;
@@ -559,78 +563,108 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
   }).join('');
 }
 
-/* ----- 第一區：找電影（原本的台中場次） ----- */
+/* ----- 第一區：找電影（海報牆，Netflix 式橫向分類列） ----- */
+const GENRES = { 28: '動作', 12: '冒險', 16: '動畫', 35: '喜劇', 80: '犯罪', 99: '紀錄片', 18: '劇情', 10751: '家庭', 14: '奇幻', 36: '歷史', 27: '恐怖', 10402: '音樂', 9648: '懸疑', 10749: '愛情', 878: '科幻', 53: '驚悚', 10752: '戰爭', 37: '西部' };
+const LANGS = { zh: '華語', cn: '粵語', en: '英語', ja: '日語', ko: '韓語', fr: '法語', es: '西語', de: '德語', it: '義語', th: '泰語', hi: '印度', ru: '俄語' };
+const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
+
+// 一部片在選定日期的摘要
+function filmSummary(fid, dayShows) {
+  const f = ST.data.filmById[fid];
+  const now = Date.now();
+  const r = rateOf(fid);
+  const halls = [...new Set(dayShows.flatMap(s => s.v.filter(v => verClass(v) === 'special').map(hallKey)))];
+  const dub = [...new Set(dayShows.flatMap(s => s.v.filter(v => verClass(v) === 'lang')))];
+  // 語言：原文（TMDB）＋有沒有國語配音；沒有 TMDB 資料時用場次上的版本標示
+  let lang = r && !r.none && r.ol ? (LANGS[r.ol] || r.ol.toUpperCase()) : '';
+  const mandarin = dub.some(x => /^(國|中)/.test(x));
+  if (lang && lang !== '華語' && mandarin) lang += '/國語';
+  if (!lang) lang = dub.map(x => x.replace(/版$/, '')).slice(0, 2).join('/');
+  return { f, r, halls, lang, n: dayShows.length, up: dayShows.filter(s => s.start > now).length, ths: new Set(dayShows.map(s => s.t)).size, first: dayShows[0] };
+}
+
+function posterCard(x, { dateNote = '' } = {}) {
+  const f = x.f;
+  const img = x.r?.p ? `<img loading="lazy" src="${IMG}w342${esc(x.r.p)}" alt="">` : `<div class="noimg">${esc(f.title)}</div>`;
+  const rs = RATING_SHORT[f.rating] || '';
+  const meta = [x.lang, f.runtime ? `${f.runtime}分` : ''].filter(Boolean).join(' · ');
+  return `<button class="pcard ${x.up || dateNote ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}" ${x.first ? `data-date="${x.first.d}"` : ''}>
+      <div class="poster">${img}
+        ${rs ? `<span class="rate r-${rs.replace(/\d+/, '')}">${rs}</span>` : ''}
+        ${x.r && !x.r.none && x.r.n >= 10 ? `<span class="badge">★ ${x.r.v.toFixed(1)}</span>` : ''}
+      </div>
+      <div class="name">${esc(f.title)}</div>
+      <div class="meta">${esc(meta || ' ')}</div>
+      ${x.halls.length ? `<div class="halls">${x.halls.slice(0, 3).map(h => `<span>${esc(h)}</span>`).join('')}</div>` : ''}
+      <div class="meta">${dateNote || (x.up ? `${x.ths} 間 · 剩 ${x.up} 場` : '今天已全部開演')}</div>
+    </button>`;
+}
+function shelf(title, cards, sub = '') {
+  if (!cards.length) return '';
+  return `<section class="shelf"><h3>${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h3><div class="hscroll">${cards.join('')}</div></section>`;
+}
+
 function renderFilmView() {
   const wait = needData();
   if (wait) return wait;
+  if (getKey()) ensureRatings();
   ensureDate();
   const dates = stDates();
-  const now = Date.now();
   const upd = new Date(ST.data.updated);
   const head = `<div id="st-head">
       ${dateChips(dates)}
       <p class="hint" style="margin:2px 4px 10px">台中 ${ST.data.theaters.length} 間影城 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
-        · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button></p>
+        · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button>
+        ${getKey() ? (RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : '') : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
       ${ST.date ? coverageHint(ST.date) : ''}
     </div>`;
 
   const byFilm = new Map();
-  for (const s of ST.data.shows) {
-    if (s.d !== ST.date) continue;
-    let g = byFilm.get(s.f);
-    if (!g) byFilm.set(s.f, g = { film: ST.data.filmById[s.f], total: 0, up: [], theaters: new Set(), vers: new Set() });
-    g.total++;
-    if (s.start > now) g.up.push(s);
-    g.theaters.add(s.t);
-    s.v.forEach(v => { if (verClass(v) === 'special') g.vers.add(v); });
-  }
+  for (const s of ST.data.shows) if (s.d === ST.date) (byFilm.get(s.f) || byFilm.set(s.f, []).get(s.f)).push(s);
+  const items = [...byFilm.entries()].filter(([fid]) => ST.data.filmById[fid]).map(([fid, list]) => filmSummary(fid, list));
+  const byCount = (a, b) => (b.up > 0) - (a.up > 0) || b.up - a.up || b.n - a.n;
+
+  // 這天沒場次、之後才有的片（即將上映）
+  const now = Date.now();
+  const later = ST.data.films.filter(f => !byFilm.has(f.id)).map(f => {
+    const fut = ST.data.shows.filter(s => s.f === f.id && s.start > now && s.d > ST.date);
+    if (!fut.length) return null;
+    const x = filmSummary(f.id, fut.filter(s => s.d === fut[0].d));
+    const [, m, d] = fut[0].d.split('-').map(Number);
+    return { x, note: `${m}/${d} 起有場次`, start: fut[0].start };
+  }).filter(Boolean).sort((a, b) => a.start - b.start);
+
   const q = normTitle(ST.query);
-  const groups = [...byFilm.values()]
-    .filter(g => g.film && (!q || normTitle(g.film.title).includes(q)))
-    .sort((a, b) => (b.up.length > 0) - (a.up.length > 0) || b.theaters.size - a.theaters.size || b.total - a.total);
-
-  const rows = groups.map(g => {
-    const f = g.film;
-    const next = g.up[0];
-    const sub = [f.rating, f.runtime ? `${f.runtime} 分` : '', `${g.theaters.size} 間影城`, `${g.total} 場`].filter(Boolean).join(' · ');
-    return `<button class="row film-row ${next ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}">
-        <div class="grow">
-          <div class="t">${esc(f.title)}</div>
-          <div class="s">${esc(sub)}</div>
-          ${g.vers.size ? `<div class="tags">${tagsHTML([...g.vers])}</div>` : ''}
-        </div>
-        <div class="next">${next ? `<div class="nt">${next.time}</div><div class="nl">下一場</div>` : '<div class="nl">已全部開演</div>'}</div>
-      </button>`;
-  }).join('');
-
-  // 搜尋時：選的這天沒場次、但其他天有的電影也列出來（例如還沒上映的新片）
-  let otherRows = '';
+  let body;
   if (q) {
-    const seen = new Set(groups.map(g => g.film.id));
-    const others = ST.data.films
-      .filter(f => !seen.has(f.id) && normTitle(f.title).includes(q))
-      .map(f => ({ f, next: ST.data.shows.find(s => s.f === f.id && s.start > now) }))
-      .filter(x => x.next)
-      .sort((a, b) => a.next.start - b.next.start);
-    otherRows = others.map(({ f, next }) => {
-      const [, m, d] = next.d.split('-').map(Number);
-      return `<button class="row film-row" data-action="open-st" data-film="${esc(f.id)}">
-          <div class="grow"><div class="t">${esc(f.title)}</div>
-            <div class="s">${esc([f.rating, f.runtime ? `${f.runtime} 分` : ''].filter(Boolean).join(' · '))}</div></div>
-          <div class="next"><div class="nt" style="font-size:15px">${m}/${d} ${next.time}</div><div class="nl">最近一場</div></div>
-        </button>`;
-    }).join('');
-    if (otherRows) otherRows = `<div class="section-label">${groups.length ? '其他日期才有場次' : '這天沒有場次，其他日期有'}</div><div class="list">${otherRows}</div>`;
+    const hit = items.filter(x => normTitle(x.f.title).includes(q)).sort(byCount).map(x => posterCard(x));
+    const hitLater = later.filter(l => normTitle(l.x.f.title).includes(q)).map(l => posterCard(l.x, { dateNote: l.note }));
+    body = hit.length || hitLater.length
+      ? `<div class="pgrid">${hit.join('')}${hitLater.join('')}</div>`
+      : `<div class="empty">找不到「${esc(ST.query)}」</div>`;
+  } else if (!items.length && !later.length) {
+    body = '<div class="empty">這天沒有場次資料</div>';
+  } else {
+    const all = [...items].sort(byCount);
+    const rows = [shelf('熱映中', all.map(x => posterCard(x)), `${all.length} 部 · 依場次多寡`)];
+    const sp = all.filter(x => x.halls.length);
+    rows.push(shelf('特殊廳上映', sp.map(x => posterCard(x)), 'IMAX、4DX、TITAN…'));
+    const good = all.filter(x => x.r && !x.r.none && x.r.n >= 10 && x.r.v >= 7).sort((a, b) => b.r.v - a.r.v);
+    rows.push(shelf('好評推薦', good.map(x => posterCard(x)), 'TMDB 7 分以上'));
+    // 依類型（TMDB）
+    const byGenre = new Map();
+    for (const x of all) for (const g of x.r?.g || []) if (GENRES[g]) (byGenre.get(g) || byGenre.set(g, []).get(g)).push(x);
+    [...byGenre.entries()].filter(([, l]) => l.length >= 2).sort((a, b) => b[1].length - a[1].length)
+      .forEach(([g, l]) => rows.push(shelf(GENRES[g], l.map(x => posterCard(x)))));
+    rows.push(shelf('即將上映', later.map(l => posterCard(l.x, { dateNote: l.note })), '之後的日期才有場次'));
+    body = rows.join('');
   }
-  const results = groups.length || otherRows
-    ? (groups.length ? `<div class="list">${rows}</div>` : '') + otherRows
-    : `<div class="empty">${q ? `找不到「${esc(ST.query)}」` : '這天沒有場次資料'}</div>`;
   return `${head}
     <div class="searchbox">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
       <input id="st-q" type="search" enterkeyhint="search" placeholder="篩選片名" value="${esc(ST.query)}" autocomplete="off">
     </div>
-    <div id="st-results">${results}${CREDIT}</div>`;
+    <div id="st-results">${body}${CREDIT}</div>`;
 }
 
 /* ----- 第二區：找影城 ----- */
@@ -776,7 +810,7 @@ const RATE_TTL = 3 * 86400e3, NONE_TTL = 86400e3;
 function rateOf(fid) {
   const c = RT.cache[fid];
   if (!c) return null;
-  if (!c.none && c.pop == null) return null;
+  if (!c.none && (c.pop == null || c.g == null)) return null;
   if (Date.now() - c.t > (c.none ? NONE_TTL : RATE_TTL)) return null;
   return c;
 }
@@ -789,7 +823,7 @@ async function tmdbMatch(f) {
   const recent = r => !r.release_date || Math.abs(+r.release_date.slice(0, 4) - year) <= 1;
   const r = rs.find(r => normTitle(r.title) === n && recent(r)) || rs.find(r => normTitle(r.title) === n)
     || rs.find(r => normTitle(r.original_title) === n) || rs.find(recent) || rs[0];
-  return r ? { id: r.id, v: r.vote_average || 0, n: r.vote_count || 0, p: r.poster_path || '', pop: r.popularity || 0, t: Date.now() } : { none: 1, t: Date.now() };
+  return r ? { id: r.id, v: r.vote_average || 0, n: r.vote_count || 0, p: r.poster_path || '', pop: r.popularity || 0, g: r.genre_ids || [], ol: r.original_language || '', t: Date.now() } : { none: 1, t: Date.now() };
 }
 async function ensureRatings() {
   if (RT.running || !ST.data || !getKey()) return;
@@ -803,13 +837,13 @@ async function ensureRatings() {
       try { RT.cache[fid] = await tmdbMatch(ST.data.filmById[fid]); }
       catch (e) { if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) RT.error = e; }
       RT.done++;
-      if (['rating', 'hot'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
+      if (['rating', 'hot', 'film'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
     }
   };
   await Promise.all([worker(), worker(), worker()]);
   save(LS.rate, RT.cache);
   RT.running = false;
-  if (['rating', 'hot', 'home'].includes(state.view)) render();
+  if (['rating', 'hot', 'home', 'film'].includes(state.view)) render();
 }
 function renderRatingView() {
   if (!getKey()) return noKeyHTML();
