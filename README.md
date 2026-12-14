@@ -48,3 +48,7 @@
 - `manifest.webmanifest`、`*.png`：主畫面圖示設定
 
 電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## 版本號
+每次推上去都要同時更新：`app.js` 的 `APP_VERSION`、`version.json`、`index.html` 裡 `app.js?v=` / `style.css?v=` 的參數。
+App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數繞過 GitHub Pages 快取），發現新版就換網址重新載入一次。

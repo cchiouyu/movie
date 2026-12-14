@@ -62,8 +62,8 @@ function safeUrl(u) {
   try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; }
 }
 
-// App 版本：每次推上去都要加一，首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.26.0';
+// App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
+const APP_VERSION = '1.27.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1554,6 +1554,7 @@ function applyNav(st) {
     state.view = v; state.th = st.th || null;
     window.scrollTo(0, 0);
     render();
+    if (v === 'home') checkNewVersion();
   }
 }
 
@@ -1579,4 +1580,24 @@ loadShowtimes();
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - ST.fetchedAt > 30 * 60 * 1000) loadShowtimes(true);
+  if (!document.hidden) checkNewVersion();
 });
+
+// 自動檢查新版本：GitHub Pages 會快取約 10 分鐘，version.json 加時間參數繞過快取。
+// 有新版就用帶新版本號的網址重新開啟（index.html 也換網址，才不會又讀到舊的），每個版本只重載一次。
+const verNum = v => String(v).split('.').map(n => +n || 0);
+const newerThan = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function checkNewVersion() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const { version } = await r.json();
+    if (!version || !newerThan(version, APP_VERSION)) return;
+    if (sessionStorage.getItem('movie.reloadedFor') === version) return;   // 這個版本已經重載過一次
+    // 正在看某一頁時不打斷，回首頁或下次打開再更新
+    if (state.view !== 'home' || !$('#st-sheet').hidden || !$('#detail').hidden || !$('#settings').hidden) return;
+    sessionStorage.setItem('movie.reloadedFor', version);
+    location.replace(location.pathname + '?v=' + encodeURIComponent(version));
+  } catch {}
+}
+checkNewVersion();
