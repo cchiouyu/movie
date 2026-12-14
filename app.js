@@ -26,6 +26,7 @@ const state = {
   from: 19, to: 23,  // 時段區：自訂
   hall: null,        // 特殊廳區
   minRating: 7,      // 評價區
+  hotAll: false,
   hotBy: 'shows',    // 熱門區：shows 台中排片數、tmdb TMDB 熱門度
   detailId: null,
 };
@@ -210,7 +211,7 @@ function detailHTML(d) {
 const ST = {
   data: null, loading: false, error: null, fetchedAt: 0,
   date: null, query: '',
-  filmId: null, ver: 'all', th: 'all', showStarted: false,
+  filmId: null, ver: 'all', th: 'all', lang: 'all', showStarted: false,
 };
 const WEEK = '日一二三四五六';
 
@@ -316,10 +317,24 @@ function verClass(v) {
 }
 const VER_RANK = { special: 0, hall: 1, lang: 2, other: 3 };
 function tagsHTML(vs, emptyText = '') {
-  if (!vs.length) return emptyText ? `<span class="tag plain">${emptyText}</span>` : '';
+  if (!vs.length) return emptyText ? `<span class="tag">${emptyText}</span>` : '';
   return [...vs].sort((a, b) => VER_RANK[verClass(a)] - VER_RANK[verClass(b)])
-    .map(v => `<span class="tag ${verClass(v)}">${esc(v)}</span>`).join('');
+    .map(v => `<span class="tag ${verClass(v) === 'special' ? 'special' : ''}">${esc(v)}</span>`).join('');
 }
+
+// 共用：46×69 小海報（TMDB；沒有就漸層加片名）、分級彩色徽章
+function miniPoster(fid) {
+  const r = RT.cache[fid];
+  const f = ST.data?.filmById[fid];
+  return `<div class="mini">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span>${esc(f?.title || '')}</span>`}</div>`;
+}
+const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
+function ratingBadge(rating) {
+  const r = RATING_SHORT[rating];
+  return r ? `<span class="rb r-${r.replace(/\d+/, '')}">${r}</span>` : '';
+}
+const pad2 = n => String(n).padStart(2, '0');
+const shortTh = name => String(name || '').replace(/^台中/, '').replace(/(影城|戲院)$/, '');
 
 function normTitle(s) {
   return String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
@@ -347,7 +362,7 @@ function upcomingShows(filmId) {
 
 function openShowtimes(filmId, push = true, opts = {}) {
   if (!ST.data) { toast('場次資料還在載入'); return; }
-  ST.filmId = filmId; ST.ver = opts.ver || 'all'; ST.th = opts.th || 'all'; ST.showStarted = false;
+  ST.filmId = filmId; ST.ver = opts.ver || 'all'; ST.th = opts.th || 'all'; ST.lang = 'all'; ST.showStarted = false;
   if (opts.date) ST.date = opts.date;
   ensureDate(filmId);
   const el = $('#st-sheet');
@@ -376,9 +391,13 @@ function renderStSheet() {
   const dates = stDates().filter(d => filmShows.some(s => s.d === d));
   const dayShows = filmShows.filter(s => s.d === ST.date);
 
-  // 版本篩選
-  const verCount = new Map();
-  for (const s of dayShows) for (const v of s.v) verCount.set(v, (verCount.get(v) || 0) + 1);
+  // 版本篩選（語言版本另外用下拉選單）
+  const verCount = new Map(), langCount = new Map();
+  for (const s of dayShows) for (const v of s.v) {
+    const m = verClass(v) === 'lang' ? langCount : verCount;
+    m.set(v, (m.get(v) || 0) + 1);
+  }
+  if (ST.lang !== 'all' && !langCount.has(ST.lang)) ST.lang = 'all';
   const plainCount = dayShows.filter(s => !s.v.some(v => verClass(v) === 'special')).length;
   const vers = [...verCount.keys()].sort((a, b) => VER_RANK[verClass(a)] - VER_RANK[verClass(b)] || verCount.get(b) - verCount.get(a));
   if (ST.ver !== 'all' && ST.ver !== '_special' && ST.ver !== '_plain' && !verCount.has(ST.ver)) ST.ver = 'all';
@@ -393,6 +412,7 @@ function renderStSheet() {
   else if (ST.ver === '_plain') list = list.filter(s => !s.v.some(v => verClass(v) === 'special'));
   else if (ST.ver !== 'all') list = list.filter(s => s.v.includes(ST.ver));
   if (ST.th !== 'all') list = list.filter(s => s.t === ST.th);
+  if (ST.lang !== 'all') list = list.filter(s => s.v.includes(ST.lang));
   const started = list.filter(s => s.start <= now);
   const shown = ST.showStarted ? list : list.filter(s => s.start > now);
 
@@ -409,7 +429,7 @@ function renderStSheet() {
     const th = ST.data.theaterById[s.t];
     const d = new Date(s.start);
     const h = d.getHours();
-    const label = h < 5 && s.time < '05:00' ? '凌晨（隔天）' : `${h}:00`;
+    const label = h < 5 && s.time < '05:00' ? '凌晨（隔天）' : `${pad2(h)}:00`;
     let sep = '';
     if (label !== lastLabel) { sep = `<div class="hour-label">${label}</div>`; lastLabel = label; }
     const past = s.start <= now;
@@ -429,22 +449,30 @@ function renderStSheet() {
 
   el.innerHTML = `<div class="sheet-bar solid safe-top">
       <button class="round-btn" data-action="close-st" aria-label="返回">‹</button>
-      <span class="ttl" style="max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.title)}</span>
       <span style="width:36px"></span>
     </div>
     <div class="sheet-body">
       <div class="st-film">
-        <h2 class="d-title">${esc(f.title)}</h2>
-        <div class="d-meta">${f.rating ? `<span class="pill">${esc(f.rating)}</span>` : ''}${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
+        ${miniPoster(f.id)}
+        <div class="grow">
+          <h2 class="d-title">${esc(f.title)} ${ratingBadge(f.rating)}</h2>
+          <div class="d-meta">${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
+        </div>
       </div>
       <div class="chips">${dates.map(d => `<button class="chip ${d === ST.date ? 'on' : ''}" data-action="st-date" data-date="${d}">${dateLabel(d)}</button>`).join('')}</div>
       ${coverageHint(ST.date)}
-      <div class="chips wrap">${verChips}</div>
+      <div class="chips">${verChips}</div>
       <div class="st-tools">
         <select id="st-th" class="select">
           <option value="all">全部影城（${thIds.length}）</option>
           ${thIds.map(id => ST.data.theaterById[id]).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')).map(t => `<option value="${t.id}" ${ST.th === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
         </select>
+        ${langCount.size ? `<select id="st-lang" class="select small">
+          <option value="all">全部語言</option>
+          ${[...langCount.keys()].map(v => `<option value="${esc(v)}" ${ST.lang === v ? 'selected' : ''}>${esc(v)}（${langCount.get(v)}）</option>`).join('')}
+        </select>` : ''}
+      </div>
+      <div class="st-tools">
         ${started.length ? `<button class="chip" data-action="st-started">${ST.showStarted ? '隱藏' : '顯示'}已開演（${started.length}）</button>` : ''}
       </div>
       ${shown.length ? `<div class="list show-list">${rows}</div>` : `<div class="empty">${list.length ? '這些場次都已開演' : '沒有符合條件的場次'}</div>`}
@@ -457,8 +485,7 @@ function renderStSheet() {
 /* ===== 首頁與五大區 ===== */
 function render() {
   const v = VIEWS[state.view] ? state.view : 'home';
-  $('#title').textContent = v === 'theater' && state.th && ST.data?.theaterById[state.th]
-    ? ST.data.theaterById[state.th].name : VIEWS[v].title;
+  $('#title').textContent = VIEWS[v].title;
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
   const view = $('#view');
@@ -512,7 +539,7 @@ function renderHome() {
   const halls = [...hallStats(up).keys()].slice(0, 4).join('、');
   const info = {
     film: ST.data ? `${nFilm} 部電影有場次` : '',
-    theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城` : '',
+    theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: getKey() ? '依 TMDB 評分排序' : '需要 TMDB 金鑰',
@@ -545,20 +572,20 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
     const f = ST.data.filmById[s.f];
     const th = ST.data.theaterById[s.t];
     const h = new Date(s.start).getHours();
-    const label = s.time < '05:00' ? '凌晨（隔天）' : `${h}:00`;
+    const label = s.time < '05:00' ? '凌晨（隔天）' : `${pad2(h)}:00`;
     let sep = '';
     if (label !== last) { sep = `<div class="hour-label">${label}</div>`; last = label; }
-    const end = f?.runtime ? `<div class="end">~${hhmm(s.start + f.runtime * 60000)}</div>` : '';
-    const main = film ? esc(f?.title || '') : esc(th?.name || '');
+    const end = f?.runtime ? `<div class="end">到 ${hhmm(s.start + f.runtime * 60000)}</div>` : '';
+    const main = film ? `${esc(f?.title || '')} ${ratingBadge(f?.rating)}` : esc(th?.name || '');
     const sub = [film && theater ? th?.name : '', s.r || ''].filter(Boolean).join(' · ');
     return `${sep}<button class="row show-row" data-action="open-st" data-film="${esc(s.f)}" data-date="${s.d}" data-th="${theater ? '' : esc(s.t)}" ${ver ? `data-ver="${esc(ver)}"` : ''}>
         <div class="tm"><div class="hhmm">${s.time}</div>${end}</div>
+        ${film ? miniPoster(s.f) : ''}
         <div class="grow">
           <div class="t">${main}</div>
           ${sub ? `<div class="s">${esc(sub)}</div>` : ''}
           <div class="tags">${tagsHTML(s.v)}</div>
         </div>
-        <span class="chev">›</span>
       </button>`;
   }).join('');
 }
@@ -566,8 +593,6 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
 /* ----- 第一區：找電影（海報牆，Netflix 式橫向分類列） ----- */
 const GENRES = { 28: '動作', 12: '冒險', 16: '動畫', 35: '喜劇', 80: '犯罪', 99: '紀錄片', 18: '劇情', 10751: '家庭', 14: '奇幻', 36: '歷史', 27: '恐怖', 10402: '音樂', 9648: '懸疑', 10749: '愛情', 878: '科幻', 53: '驚悚', 10752: '戰爭', 37: '西部' };
 const LANGS = { zh: '華語', cn: '粵語', en: '英語', ja: '日語', ko: '韓語', fr: '法語', es: '西語', de: '德語', it: '義語', th: '泰語', hi: '印度', ru: '俄語' };
-const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
-
 // 一部片在選定日期的摘要
 function filmSummary(fid, dayShows) {
   const f = ST.data.filmById[fid];
@@ -590,7 +615,7 @@ function posterCard(x, { dateNote = '' } = {}) {
   const meta = [x.lang, f.runtime ? `${f.runtime}分` : ''].filter(Boolean).join(' · ');
   return `<button class="pcard ${x.up || dateNote ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}" ${x.first ? `data-date="${x.first.d}"` : ''}>
       <div class="poster">${img}
-        ${rs ? `<span class="rate r-${rs.replace(/\d+/, '')}">${rs}</span>` : ''}
+        ${rs ? `<span class="rb rate r-${rs.replace(/\d+/, '')}">${rs}</span>` : ''}
         ${x.r && !x.r.none && x.r.n >= 10 ? `<span class="badge">★ ${x.r.v.toFixed(1)}</span>` : ''}
       </div>
       <div class="name">${esc(f.title)}</div>
@@ -613,7 +638,7 @@ function renderFilmView() {
   const upd = new Date(ST.data.updated);
   const head = `<div id="st-head">
       ${dateChips(dates)}
-      <p class="hint" style="margin:2px 4px 10px">台中 ${ST.data.theaters.length} 間影城 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
+      <p class="hint" style="margin:2px 4px 10px">台中 ${new Set(upcoming().map(s => s.t)).size} 間影城有場次 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
         · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button>
         ${getKey() ? (RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : '') : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
       ${ST.date ? coverageHint(ST.date) : ''}
@@ -668,25 +693,32 @@ function renderFilmView() {
 }
 
 /* ----- 第二區：找影城 ----- */
+const BRANDS = [[/威秀|MUVIE/i, '威秀'], [/秀泰/, '秀泰'], [/新光/, '新光'], [/in89/i, 'in89']];
+const brandOf = name => (BRANDS.find(([re]) => re.test(name)) || [, '其他影城'])[1];
 function renderTheaterView() {
   const wait = needData();
   if (wait) return wait;
   const now = Date.now();
+  const t = today();
   if (!state.th) {
     const up = upcoming();
-    const t = today();
-    const rows = [...ST.data.theaters].map(th => {
+    const items = ST.data.theaters.map(th => {
       const mine = up.filter(s => s.t === th.id);
-      const todayN = mine.filter(s => s.d === t).length;
-      const days = new Set(mine.map(s => s.d)).size;
-      const sp = [...hallStats(mine).keys()].slice(0, 3);
-      return { th, mine, html: `<button class="row film-row ${mine.length ? '' : 'past'}" data-action="pick-th" data-th="${th.id}">
-          <div class="grow"><div class="t">${esc(th.name)}</div>
-            <div class="s">${mine.length ? `今天還有 ${todayN} 場 · 有 ${days} 天的場次` : '目前沒有場次資料'}</div>
-            ${sp.length ? `<div class="tags">${sp.map(x => `<span class="tag special">${esc(x)}</span>`).join('')}</div>` : ''}</div>
-          <span class="chev">›</span></button>` };
-    }).sort((a, b) => (b.mine.length > 0) - (a.mine.length > 0) || a.th.name.localeCompare(b.th.name, 'zh-Hant'));
-    return `<div class="list">${rows.map(r => r.html).join('')}</div>${CREDIT}`;
+      return { th, mine, todayN: mine.filter(s => s.d === t).length, days: new Set(mine.map(s => s.d)).size, sp: [...hallStats(mine).keys()].slice(0, 4) };
+    });
+    const row = x => `<button class="row film-row ${x.mine.length ? '' : 'past'}" data-action="pick-th" data-th="${x.th.id}">
+        <div class="grow"><div class="t">${esc(x.th.name)}</div>
+          <div class="s">${x.mine.length ? `今天還有 ${x.todayN} 場 · 有 ${x.days} 天的場次` : '暫無場次'}</div>
+          ${x.sp.length ? `<div class="tags">${x.sp.map(k => `<span class="tag special">${esc(k)}</span>`).join('')}</div>` : ''}</div>
+        <span class="chev">›</span></button>`;
+    const groups = new Map();
+    for (const x of items.filter(x => x.mine.length)) (groups.get(brandOf(x.th.name)) || groups.set(brandOf(x.th.name), []).get(brandOf(x.th.name))).push(x);
+    const order = ['威秀', '秀泰', '新光', 'in89', '其他影城'];
+    const none = items.filter(x => !x.mine.length);
+    return order.filter(b => groups.has(b)).map(b => `<div class="section-label">${b}</div>
+        <div class="list">${groups.get(b).sort((a, c) => a.th.name.localeCompare(c.th.name, 'zh-Hant')).map(row).join('')}</div>`).join('')
+      + (none.length ? `<div class="section-label">暫無場次</div><div class="list">${none.map(row).join('')}</div>` : '')
+      + CREDIT;
   }
   const th = ST.data.theaterById[state.th];
   if (!th) return '<div class="empty">找不到這間影城</div>';
@@ -699,20 +731,26 @@ function renderTheaterView() {
   const films = [...byFilm.entries()].sort((a, b) => a[1][0].start - b[1][0].start);
   const cards = films.map(([fid, list]) => {
     const f = ST.data.filmById[fid];
+    const lang = filmSummary(fid, list).lang;
     const times = list.map(s => {
       const sp = s.v.find(v => verClass(v) === 'special');
-      return `<span class="tchip ${sp ? 'sp' : ''}">${s.time}${sp ? `<small>${esc(hallKey(sp))}</small>` : ''}${s.r ? `<small class="rm">${esc(s.r)}</small>` : ''}</span>`;
+      // 特殊廳只寫一次廳名（不再「丹普」「丹普廳」重複）
+      return `<span class="tchip ${sp ? 'sp' : ''}">${s.time}${sp ? `<small>${esc(hallKey(sp))}</small>` : ''}</span>`;
     }).join('');
     return `<div class="fcard" data-action="open-st" data-film="${esc(fid)}" data-th="${th.id}" data-date="${ST.date}">
-        <div class="ft">${esc(f?.title || '')}<span class="chev">›</span></div>
-        <div class="fs">${esc([f?.rating, f?.runtime ? `${f.runtime} 分` : ''].filter(Boolean).join(' · '))}</div>
-        <div class="times">${times}</div>
+        ${miniPoster(fid)}
+        <div class="bd">
+          <div class="ft">${esc(f?.title || '')} ${ratingBadge(f?.rating)}</div>
+          <div class="fs">${esc([f?.runtime ? `${f.runtime} 分` : '', lang].filter(Boolean).join(' · '))}</div>
+          <div class="times">${times}</div>
+        </div>
       </div>`;
   }).join('');
   const site = safeUrl(th.site || '');
-  return `${dateChips(dates)}
+  const todayN = mine.filter(s => s.d === t && s.start > now).length;
+  return `<div class="thcard"><div class="nm">${esc(th.name)}</div><div class="m">${esc(brandOf(th.name))} · 今天還有 ${todayN} 場${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">官網訂票 ›</a>` : ''}</div></div>
+    ${dateChips(dates)}
     ${films.length ? cards : `<div class="empty">${dates.length ? '這天的場次都已開演' : '目前沒有這間影城的場次資料'}</div>`}
-    ${site ? `<p class="hint" style="text-align:center"><a href="${esc(site)}" target="_blank" rel="noopener">到 ${esc(th.name)} 官網訂票 ›</a></p>` : ''}
     ${CREDIT}`;
 }
 
@@ -734,7 +772,7 @@ function renderTimeView() {
   if (wait) return wait;
   const now = Date.now();
   const slot = SLOTS.find(x => x.id === state.slot) || SLOTS[0];
-  const chips = `<div class="chips wrap">${SLOTS.map(x => `<button class="chip ${x.id === slot.id ? 'on' : ''}" data-action="slot" data-slot="${x.id}">${x.label}</button>`).join('')}</div>`;
+  const chips = `<div class="chips">${SLOTS.map(x => `<button class="chip ${x.id === slot.id ? 'on' : ''}" data-action="slot" data-slot="${x.id}">${x.label}</button>`).join('')}</div>`;
   let list, head = '';
   if (slot.id === 'soon') {
     list = upcoming().filter(s => s.start <= now + 3 * 3600e3);
@@ -792,16 +830,32 @@ function renderHallView() {
   const stats = hallStats(up);
   if (!stats.size) return `<div class="empty">目前沒有特殊廳的場次</div>${CREDIT}`;
   if (!state.hall || !stats.has(state.hall)) state.hall = [...stats.keys()][0];
-  const chips = `<div class="chips wrap">${[...stats.entries()].map(([k, n]) => `<button class="chip v-special ${k === state.hall ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join('')}</div>`;
-  const mine = up.filter(s => isHall(s, state.hall));
-  const dates = stDates().filter(d => mine.some(s => s.d === d));
+  const chips = `<div class="chips">${[...stats.entries()].map(([k, n]) => `<button class="chip v-special ${k === state.hall ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join('')}</div>`;
+  const mine = ST.data.shows.filter(s => isHall(s, state.hall));
+  const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
   pickDate(dates);
-  const list = mine.filter(s => s.d === ST.date);
-  const ths = [...new Set(mine.map(s => ST.data.theaterById[s.t]?.name))].filter(Boolean);
-  return `${chips}
-    <p class="hint" style="margin:0 4px 8px">${esc(state.hall)}：${esc(ths.join('、'))}</p>
-    ${dateChips(dates)}
-    ${list.length ? `<div class="list show-list">${showRows(list, { ver: '_special' })}</div>` : '<div class="empty">這天沒有還沒開演的場次</div>'}
+  const day = mine.filter(s => s.d === ST.date);
+  const byFilm = new Map();
+  for (const s of day) (byFilm.get(s.f) || byFilm.set(s.f, []).get(s.f)).push(s);
+  const films = [...byFilm.entries()]
+    .map(([fid, list]) => ({ fid, list, next: list.find(s => s.start > now) }))
+    .sort((a, b) => (!!b.next - !!a.next) || (a.next?.start || 0) - (b.next?.start || 0));
+  const cards = films.map(({ fid, list, next }) => {
+    const f = ST.data.filmById[fid];
+    const times = list.map(s => `<span class="tchip ${s.start <= now ? 'past' : ''}">${s.time}<small>${esc(shortTh(ST.data.theaterById[s.t]?.name))}</small></span>`).join('');
+    return `<div class="fcard ${next ? '' : 'past'}" data-action="open-st" data-film="${esc(fid)}" data-date="${ST.date}" data-ver="_special">
+        ${miniPoster(fid)}
+        <div class="bd">
+          <div class="ft">${esc(f?.title || '')} ${ratingBadge(f?.rating)}</div>
+          <div class="fs">${esc([f?.runtime ? `${f.runtime} 分` : '', `${list.length} 場`].filter(Boolean).join(' · '))}</div>
+          <div class="times">${times}</div>
+        </div>
+      </div>`;
+  }).join('');
+  const nTh = new Set(day.map(s => s.t)).size;
+  return `${chips}${dateChips(dates)}
+    <div class="sec-h"><b>${esc(state.hall)}</b><span>${nTh} 間影城 · ${day.length} 場</span></div>
+    ${films.length ? cards : '<div class="empty">這天沒有場次</div>'}
     ${CREDIT}`;
 }
 
@@ -864,11 +918,10 @@ function renderRatingView() {
     const nx = x.next;
     const [, m, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
-    const poster = x.r?.p ? `<img loading="lazy" src="${IMG}w92${esc(x.r.p)}" alt="">` : '';
     return `<div class="row rate-row" data-action="open-st" data-film="${esc(x.f.id)}">
-        <div class="mini">${poster}</div>
+        ${miniPoster(x.f.id)}
         <div class="grow">
-          <div class="t">${esc(x.f.title)}</div>
+          <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
           <div class="s">${x.r && !x.r.none ? `<b class="score">★ ${x.r.v.toFixed(1)}</b> · ${x.r.n.toLocaleString()} 人評分` : 'TMDB 評分人數不足'}</div>
           <div class="s">台中 ${x.ths} 間 · 下一場 ${when}</div>
         </div>
@@ -915,6 +968,8 @@ function renderHotView() {
     extra = RT.running ? `<p class="hint">正在比對 TMDB… ${RT.done}/${RT.total}</p>` : (missing ? `<p class="hint">${missing} 部在 TMDB 找不到，沒有列出。</p>` : '');
   }
   const top = list[0] ? (byTmdb ? rateOf(list[0].f.id).pop : list[0].n) : 1;
+  const total = list.length;
+  if (!state.hotAll) list = list.slice(0, 20);
   const rows = list.map((g, i) => {
     const r = rateOf(g.f.id);
     const val = byTmdb ? r.pop : g.n;
@@ -923,8 +978,9 @@ function renderHotView() {
     const when = nx.d === today() ? nx.time : `${mo}/${d} ${nx.time}`;
     return `<div class="row hot-row" data-action="open-st" data-film="${esc(g.f.id)}">
         <div class="rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
+        ${miniPoster(g.f.id)}
         <div class="grow">
-          <div class="t">${esc(g.f.title)}</div>
+          <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
           <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `（特殊廳 ${g.sp}）` : ''}</div>
           <div class="bar"><i style="width:${Math.max(4, Math.round(val / top * 100))}%"></i></div>
           <div class="s">下一場 ${when}${r && !r.none && r.n >= 10 ? ` · <span class="score">★ ${r.v.toFixed(1)}</span>` : ''}</div>
@@ -934,6 +990,7 @@ function renderHotView() {
   }).join('');
   return `${chipsHot()}<p class="hint" style="margin:0 4px 8px">${note}</p>${extra}
     ${list.length ? `<div class="list">${rows}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有資料</div>')}
+    ${!state.hotAll && total > 20 ? `<button class="more-btn" data-action="hot-all">顯示全部 ${total} 部</button>` : ''}
     ${byTmdb ? '<p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>' : CREDIT}`;
 }
 function chipsHot() {
@@ -1163,6 +1220,7 @@ document.addEventListener('click', e => {
   else if (act === 'hall') { state.hall = a.dataset.hall; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
+  else if (act === 'hot-all') { state.hotAll = true; render(); }
   else if (act === 'scroll-showtimes') {
     e.preventDefault();
     $('#showtimes').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1182,6 +1240,7 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   if (e.target.id === 'st-th') { ST.th = e.target.value; renderStSheet(); }
+  else if (e.target.id === 'st-lang') { ST.lang = e.target.value; renderStSheet(); }
   else if (e.target.id === 't-from') { state.from = +e.target.value; if (state.to <= state.from) state.to = state.from + 1; render(); }
   else if (e.target.id === 't-to') { state.to = +e.target.value; if (state.to <= state.from) state.from = state.to - 1; render(); }
 });

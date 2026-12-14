@@ -202,17 +202,31 @@ main { padding: 4px 12px calc(40px + env(safe-area-inset-bottom)); min-height: 1
   font-size: 13px; white-space: nowrap; border: 1px solid transparent;
 }
 .chip .n { color: var(--sub); font-size: 11px; margin-left: 2px; }
-.chip.on { background: var(--blue); color: #fff; }
-.chip.on .n { color: rgba(255,255,255,.8); }
-.chip.v-special:not(.on) { color: var(--yellow); border-color: rgba(255,214,10,.35); }
-.chip.v-hall:not(.on) { color: #64d2ff; }
+.chip.on { background: var(--text); color: #000; font-weight: 600; }
+.chip.on .n { color: rgba(0,0,0,.55); }
+.chip.v-special:not(.on) { color: var(--yellow); border-color: rgba(255,214,10,.45); }
+.chip.v-special.on { background: var(--yellow); color: #000; }
 .linkbtn { color: var(--blue); font-size: 12px; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; align-items: center; }
-.tag { font-size: 11px; line-height: 1; padding: 4px 6px; border-radius: 5px; background: var(--card2); color: #c7c7cc; white-space: nowrap; }
-.tag.special { background: rgba(255,214,10,.16); color: var(--yellow); font-weight: 600; }
-.tag.hall { background: rgba(100,210,255,.14); color: #64d2ff; }
-.tag.plain { background: transparent; color: var(--sub); padding-left: 0; }
+/* 標籤只有兩種：特殊廳黃框、其他灰框（分級用 .rb 彩色徽章） */
+.tag { font-size: 10.5px; line-height: 1.3; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--sep); color: var(--sub); white-space: nowrap; }
+.tag.special { border-color: rgba(255,214,10,.5); color: var(--yellow); font-weight: 600; }
+.rb { display: inline-block; vertical-align: 2px; font-size: 10px; font-weight: 800; line-height: 1.4; padding: 0 5px; border-radius: 4px; color: #fff; background: #34c759; }
+.rb.r-護 { background: #0a84ff; }
+.rb.r-輔 { background: #ff9f0a; color: #000; }
+.rb.r-限 { background: #ff453a; }
+/* 46×69 小海報 */
+.mini {
+  position: relative; width: 46px; height: 69px; border-radius: 7px; overflow: hidden; flex: none;
+  background: linear-gradient(160deg, #3a3a3c, #1c1c1e);
+  display: flex; align-items: flex-end; padding: 4px;
+}
+.mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mini span { font-size: 9px; font-weight: 700; line-height: 1.15; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); overflow: hidden; max-height: 100%; }
+.sec-h { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 4px; }
+.sec-h b { font-size: 19px; }
+.sec-h span { font-size: 12px; color: var(--sub); }
 .soon { font-size: 11px; color: var(--green); margin-left: 2px; }
 
 .film-row { width: 100%; text-align: left; align-items: center; }
@@ -222,7 +236,9 @@ main { padding: 4px 12px calc(40px + env(safe-area-inset-bottom)); min-height: 1
 .film-row .nl { font-size: 11px; color: var(--sub); }
 .row.past { opacity: .45; }
 
-.st-film { margin: 6px 0 12px; }
+.st-film { margin: 6px 0 12px; display: flex; gap: 12px; align-items: center; }
+.st-film .grow { flex: 1; min-width: 0; }
+.select.small { flex: 0 1 auto; max-width: 45%; }
 .st-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .select {
   flex: 1; min-width: 0; appearance: none; -webkit-appearance: none;
@@ -237,7 +253,7 @@ main { padding: 4px 12px calc(40px + env(safe-area-inset-bottom)); min-height: 1
 .show-row .chev { color: var(--sub); }
 .started { font-size: 11px; color: var(--sub); }
 .hour-label {
-  font-size: 12px; color: var(--sub); background: #111113; padding: 5px 14px;
+  font-size: 13px; font-weight: 700; color: var(--sub); background: #111113; padding: 6px 14px;
   border-bottom: .5px solid var(--sep); font-variant-numeric: tabular-nums;
 }
 .st-link .t { color: var(--yellow) !important; font-weight: 600; }
@@ -256,7 +272,7 @@ main { padding: 4px 12px calc(40px + env(safe-area-inset-bottom)); min-height: 1
 .sync-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sync-btns .btn { flex: 1 1 30%; padding: 10px 8px; font-size: 14px; }
 textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
-.room { font-size: 12px; color: #64d2ff; margin-left: 4px; font-weight: 600; }
+.room { font-size: 12px; color: var(--sub); margin-left: 4px; font-weight: 600; }
 .hint.cover { color: #ff9f0a; margin: 0 4px 10px; }
 
 /* 首頁五大區 */
@@ -280,25 +296,28 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .tile.t6 .ic { background: rgba(255,69,58,.18); }
 
 /* 影城區：每部片一張卡、時間排一排 */
-.fcard { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+.fcard { display: flex; gap: 12px; background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
 .fcard:active { opacity: .75; }
-.fcard .ft { font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
-.fcard .ft .chev { color: var(--sub); }
+.fcard.past { opacity: .5; }
+.fcard .bd { flex: 1; min-width: 0; }
+.fcard .ft { font-size: 16px; font-weight: 700; }
 .fcard .fs { font-size: 12px; color: var(--sub); margin-top: 2px; }
-.fcard .times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fcard .times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.thcard { background: var(--card); border-radius: 14px; padding: 14px; margin: 4px 0 12px; }
+.thcard .nm { font-size: 22px; font-weight: 800; }
+.thcard .m { font-size: 13px; color: var(--sub); margin-top: 2px; }
 .tchip {
   display: inline-flex; flex-direction: column; align-items: center; min-width: 58px;
   padding: 6px 8px; border-radius: 10px; background: var(--card2);
   font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .tchip small { font-size: 10px; font-weight: 600; color: var(--sub); margin-top: 1px; }
-.tchip.sp { box-shadow: inset 0 0 0 1px rgba(255,214,10,.5); }
-.tchip.sp small:not(.rm) { color: var(--yellow); }
+.tchip.sp { background: transparent; box-shadow: inset 0 0 0 1px rgba(255,214,10,.5); color: var(--yellow); }
+.tchip.sp small { color: var(--yellow); }
+.tchip.past { opacity: .35; }
 
 /* 評價區 */
 .rate-row { align-items: center; cursor: pointer; }
-.rate-row .mini { width: 46px; height: 69px; border-radius: 6px; overflow: hidden; background: var(--card2); flex: none; }
-.rate-row .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rate-row .t { font-weight: 600; }
 .rate-row .score { color: var(--yellow); }
 .info-btn { width: 36px; height: 36px; border-radius: 18px; color: var(--blue); font-size: 20px; flex: none; }
@@ -323,7 +342,7 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
   scroll-snap-type: x proximity; scroll-padding: 0 16px; scrollbar-width: none;
 }
 .hscroll::-webkit-scrollbar { display: none; }
-.pcard { width: 118px; flex: none; text-align: left; scroll-snap-align: start; }
+.pcard { width: 118px; flex: none; text-align: left; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: flex-start; align-self: flex-start; }
 .pcard:active .poster { opacity: .7; }
 .pcard.past { opacity: .5; }
 .pcard .poster { border-radius: 8px; }
@@ -332,13 +351,12 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .pcard .meta { font-size: 11px; color: var(--sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .halls { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
 .pcard .halls span { font-size: 9.5px; font-weight: 700; color: var(--yellow); border: 1px solid rgba(255,214,10,.4); border-radius: 4px; padding: 0 3px; line-height: 15px; }
-.pcard .rate {
-  position: absolute; left: 5px; top: 5px; font-size: 10px; font-weight: 800; color: #fff;
-  border-radius: 4px; padding: 1px 4px; background: #34c759;
-}
-.pcard .rate.r-護 { background: #0a84ff; }
-.pcard .rate.r-輔 { background: #ff9f0a; }
-.pcard .rate.r-限 { background: #ff453a; }
+.pcard .rate { position: absolute; left: 5px; top: 5px; }
 .pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
 .pgrid .pcard { width: auto; }
 .pcard .badge { top: auto; bottom: 5px; left: 5px; }
+
+.show-row { min-height: 44px; }
+.show-row .mini { margin-left: -2px; }
+.show-row .t { font-weight: 700; }
+.chip { min-height: 34px; }
