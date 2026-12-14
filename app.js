@@ -11,13 +11,13 @@ const LS = {
 // 首頁五大區
 const VIEWS = {
   home: { title: '台中電影' },
-  film: { title: '找電影', icon: '🎬' },
-  time: { title: '找時段', icon: '🕒' },
-  theater: { title: '找影城', icon: '🏢' },
-  hall: { title: '找特殊廳', icon: '✨' },
-  rating: { title: '找好評', icon: '⭐' },
-  hot: { title: '找熱門', icon: '🔥' },
-  soon: { title: '找即將上映', icon: '📅' },
+  film: { title: '找電影', icon: '🎬', img: 'movie' },
+  time: { title: '找時段', icon: '🕒', img: 'time' },
+  theater: { title: '找影城', icon: '🏢', img: 'cinema' },
+  hall: { title: '找特殊廳', icon: '✨', img: 'special' },
+  rating: { title: '找好評', icon: '⭐', img: 'rating' },
+  hot: { title: '找熱門', icon: '🔥', img: 'hot' },
+  soon: { title: '找即將上映', icon: '📅', img: 'upcoming' },
 };
 
 const state = {
@@ -571,7 +571,8 @@ function renderHome() {
   };
   const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot', 'soon'].map((k, i) => `
     <button class="tile t${i + 1}" data-action="go" data-view="${k}">
-      <span class="ic">${VIEWS[k].icon}</span>
+      <img class="bg" src="img/home/${VIEWS[k].img}-bg.webp" alt="" decoding="async" ${i > 3 ? 'loading="lazy"' : ''}>
+      <img class="ic" src="img/home/${VIEWS[k].img}-icon.webp" alt="" decoding="async">
       <span class="grow"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>
       <span class="chev">›</span>
     </button>`).join('');

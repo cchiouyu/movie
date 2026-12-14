@@ -278,23 +278,21 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 /* 首頁五大區 */
 .tiles { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .tile {
-  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
-  padding: 18px 16px; border-radius: 18px; background: var(--card);
-  border: 1px solid rgba(255,255,255,.06);
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; text-align: left;
+  padding: 16px; border-radius: 18px; background: #f4f4f7; color: #1c1c1e;
+  border: 1px solid rgba(255,255,255,.08);
 }
-.tile:active { opacity: .7; }
-.tile .ic { font-size: 30px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; flex: none; }
-.tile .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.tile .tt { font-size: 18px; font-weight: 700; }
-.tile .ts { font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile .chev { color: var(--sub); font-size: 22px; }
-.tile.t1 .ic { background: rgba(10,132,255,.18); }
-.tile.t2 .ic { background: rgba(48,209,88,.18); }
-.tile.t3 .ic { background: rgba(255,159,10,.18); }
-.tile.t4 .ic { background: rgba(255,214,10,.18); }
-.tile.t5 .ic { background: rgba(191,90,242,.18); }
-.tile.t6 .ic { background: rgba(255,69,58,.18); }
-.tile.t7 .ic { background: rgba(100,210,255,.18); }
+/* 右側插圖：左邊本身是透明淡出，接上淺色底；再疊一層淺色漸層，讓左邊的文字一定看得清楚 */
+.tile .bg { position: absolute; inset: 0 0 0 auto; height: 100%; width: 78%; object-fit: cover; object-position: right center; z-index: -2; pointer-events: none; }
+.tile::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, #f4f4f7 0%, #f4f4f7 40%, rgba(244,244,247,.8) 52%, rgba(244,244,247,0) 68%); }
+.tile:active { opacity: .8; }
+.tile .ic { width: 56px; height: 56px; flex: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.tile .grow { flex: 0 1 auto; max-width: 44%; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tile .tt { font-size: 19px; font-weight: 800; color: #1c1c1e; }
+.tile .ts { font-size: 12.5px; color: #55555c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .chev { margin-left: auto; color: #fff; font-size: 22px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 
 /* 影城區：每部片一張卡、時間排一排 */
 .fcard { display: flex; gap: 12px; background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
