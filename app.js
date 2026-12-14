@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -125,6 +125,7 @@ async function openDetail(id, push = true) {
       try { const en = await tmdb(`/movie/${id}`, { language: 'en-US' }); d.overview = en.overview; d.overviewEn = true; } catch {}
     }
     if (state.detailId !== id) return;
+    toTraditional(d);
     el.innerHTML = detailHTML(d);
     el._movie = d;
   } catch (e) {
@@ -146,6 +147,17 @@ async function openFilmInfo(fid) {
   }
   if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
   openDetail(c.id);
+}
+
+// TMDB 的中文常混到簡體（類型、演員、角色名）：類型改用自己的繁中對照表，其他文字轉繁體
+function toTraditional(d) {
+  const t = window.S2T || (x => x);
+  d.title = t(d.title);
+  if (d.overview && !d.overviewEn) d.overview = t(d.overview);
+  d.genres = (d.genres || []).map(g => ({ ...g, name: GENRES[g.id] || t(g.name) }));
+  for (const c of d.credits?.cast || []) { c.name = t(c.name); c.character = t(c.character); }
+  for (const c of d.credits?.crew || []) c.name = t(c.name);
+  return d;
 }
 
 function closeDetail() {
@@ -715,7 +727,7 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
 }
 
 /* ----- 第一區：找電影（海報牆，Netflix 式橫向分類列） ----- */
-const GENRES = { 28: '動作', 12: '冒險', 16: '動畫', 35: '喜劇', 80: '犯罪', 99: '紀錄片', 18: '劇情', 10751: '家庭', 14: '奇幻', 36: '歷史', 27: '恐怖', 10402: '音樂', 9648: '懸疑', 10749: '愛情', 878: '科幻', 53: '驚悚', 10752: '戰爭', 37: '西部' };
+const GENRES = { 28: '動作', 12: '冒險', 16: '動畫', 35: '喜劇', 80: '犯罪', 99: '紀錄', 18: '劇情', 10751: '家庭', 14: '奇幻', 36: '歷史', 27: '恐怖', 10402: '音樂', 9648: '懸疑', 10749: '愛情', 878: '科幻', 53: '驚悚', 10752: '戰爭', 37: '西部', 10770: '電視電影' };
 const LANGS = { zh: '華語', cn: '粵語', en: '英語', ja: '日語', ko: '韓語', fr: '法語', es: '西語', de: '德語', it: '義語', th: '泰語', hi: '印度', ru: '俄語' };
 // 一部片在選定日期的摘要
 function filmSummary(fid, dayShows) {
@@ -1023,7 +1035,8 @@ async function loadSoon() {
   try {
     const pages = await Promise.all([1, 2, 3].map(page => tmdb('/movie/upcoming', { region: 'TW', page }).catch(e => page === 1 ? Promise.reject(e) : { results: [] })));
     const seen = new Set();
-    SOON.list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id));
+    SOON.list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id))
+      .map(m => ({ ...m, title: (window.S2T || (x => x))(m.title) }));
     SOON.t = Date.now();
   } catch (e) { SOON.error = e; }
   SOON.loading = false;
