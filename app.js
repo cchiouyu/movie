@@ -307,7 +307,7 @@ function ensureDate(filmId) {
 }
 
 // 版本標籤分類：特別廳（金色）、廳名（藍色）、語言、其他
-const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE/i;
+const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE/i;
 function verClass(v) {
   if (SPECIAL_RE.test(v)) return 'special';
   if (/廳$/.test(v)) return 'hall';
@@ -766,8 +766,10 @@ function renderTimeView() {
 // 各影城寫法不同（IMAX版、TITAN廳、ULTRA 4DX…），歸成同一類
 const HALL_KEYS = [
   [/IMAX/i, 'IMAX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/MX4D/i, 'MX4D'], [/D-?BOX/i, 'D-BOX'],
-  [/TITAN/i, 'TITAN'], [/Gold ?Class/i, 'Gold Class'], [/杜比|Dolby|ATMOS/i, '杜比'], [/LED/i, 'LED'],
-  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/巨幕/, '巨幕'],
+  [/TITAN/i, 'TITAN'], [/Gold ?Class/i, 'Gold Class'],
+  // 杜比視界＋全景聲（秀泰 DVA、新光 Dolby Vision+Atmos）和只有全景聲的杜比 ATMOS 廳分開
+  [/DVA|Dolby ?Vision|杜比視界/i, 'Dolby Vision+Atmos'], [/杜比|Dolby|ATMOS/i, '杜比 ATMOS'], [/LED/i, 'LED'],
+  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/巨幕/, '巨幕'], [/INFINITY ?VISION/i, 'INFINITY VISION'],
 ];
 function hallKey(v) {
   for (const [re, k] of HALL_KEYS) if (re.test(v)) return k;

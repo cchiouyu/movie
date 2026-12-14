@@ -191,6 +191,30 @@ async function scrapeAtmovies(th, films, shows) {
   console.log(`✓ ${th.name}（開眼）：${pages.map(p => `${p.date} ${p.shows.length} 場`).join('、')}`);
 }
 
+const VERSION_ALIAS = [
+  [/^(DVA|Dolby ?Vision ?\+? ?(and )?Atmos|杜比視界.*全景聲)$/i, 'Dolby Vision+Atmos'],
+];
+function normVersions(list) {
+  const out = [];
+  for (const raw of list) {
+    for (let part of String(raw).replace(/\u3000/g, ' ').split(/[｜|]/)) {
+      part = part.trim();
+      if (!part) continue;
+      // 前後黏著的「特別場」「日語版」「黑白版」拆開
+      const pre = part.match(/^(特別場|首映場|夜貓場)(.+)$/);
+      if (pre) { out.push(pre[1]); part = pre[2]; }
+      const suf = part.match(/^(.+?)((?:[\u4e00-\u9fff]{1,2}語|中英文|中文|英文|日文|黑白)版)$/);
+      if (suf && /[A-Za-z]/.test(suf[1])) { part = suf[1]; out.push(suf[2]); }
+      // 「LUXE-3D」「MX4D-3D」
+      const dim = part.match(/^(.+?)[-－]([23]D)$/i);
+      if (dim) { part = dim[1]; out.push(dim[2].toUpperCase()); }
+      for (const [re, name] of VERSION_ALIAS) if (re.test(part)) part = name;
+      out.push(part);
+    }
+  }
+  return [...new Set(out)].filter(v => !/^2D$/i.test(v));
+}
+
 async function main() {
   let prev = null;
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
@@ -303,6 +327,9 @@ async function main() {
   }
 
   if (!shows.length) throw new Error('沒有抓到任何場次，不覆寫舊資料');
+
+  // 版本標籤整理：開眼會把好幾個標籤黏在一起（「DolbyVisionAtmos｜INFINITY　VISION」「LUXE-3D」）
+  for (const s of shows) s.v = normVersions(s.v);
 
   // 去除重複、排序
   const key = s => `${s.d}|${s.t}|${s.f}|${s.time}|${s.v.join('/')}|${s.r || ''}`;
