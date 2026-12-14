@@ -318,10 +318,52 @@ function verClass(v) {
   return 'other';
 }
 const VER_RANK = { special: 0, hall: 1, lang: 2, other: 3 };
-function tagsHTML(vs, emptyText = '') {
-  if (!vs.length) return emptyText ? `<span class="tag">${emptyText}</span>` : '';
-  return [...vs].sort((a, b) => VER_RANK[verClass(a)] - VER_RANK[verClass(b)])
-    .map(v => `<span class="tag ${verClass(v) === 'special' ? 'special' : ''}">${esc(v)}</span>`).join('');
+
+// 場次標籤正規化：各影城寫法不同（有的標語言、有的標廳名），App 自己整理成「廳別」＋「語言」兩欄
+// 語言：看這部片在台中所有場次。只有一種語言就不標；有國語配音＋原音就標「國語」／「原音」
+function langOfVer(v) {
+  if (verClass(v) !== 'lang') return null;
+  if (/^(國|中)/.test(v)) return '國語';
+  const m = v.match(/^(.)[語文]版$/);
+  return m ? m[1] + '語' : null;
+}
+const langCache = new WeakMap();
+function filmLangs(fid) {
+  let byFilm = langCache.get(ST.data);
+  if (!byFilm) langCache.set(ST.data, byFilm = new Map());
+  const key = fid + '|' + (RT.cache[fid]?.ol || '');      // TMDB 原文語言載入後重新判斷
+  if (byFilm.has(key)) return byFilm.get(key);
+  const raw = s => s.v.map(langOfVer).find(Boolean) || null;
+  const shows = ST.data.shows.filter(s => s.f === fid);
+  const L = new Set(shows.map(raw).filter(Boolean));
+  const hasNull = shows.some(s => !raw(s));
+  const others = [...L].filter(x => x !== '國語');
+  // 只有「國語版」和沒標語言的場次時，多半是華語片（有的影城才標國語版）；
+  // 除非 TMDB 說原文不是華語，才算國語配音＋原音
+  const ol = RT.cache[fid]?.ol;
+  const dubbed = others.length || (hasNull && ol && !['zh', 'cn'].includes(ol));
+  let label = () => null;                                   // 只有一種語言：不標
+  if (L.has('國語') && dubbed) {
+    // 國語配音＋原音
+    label = s => raw(s) === '國語' ? '國語' : (others.length > 1 ? (raw(s) || '原音') : '原音');
+  } else if (others.length > 1) {
+    label = s => raw(s) || '原音';
+  }
+  byFilm.set(key, label);
+  return label;
+}
+const showLang = s => filmLangs(s.f)(s);
+// 廳別：特殊廳用統一名稱（IMAX、4DX、至尊廳…），其他一律「一般廳」
+const showHalls = s => [...new Set(s.v.filter(v => verClass(v) === 'special').map(hallKey))];
+// 影城自己的廳名（星光廳、黃寶廳…）只當廳號顯示
+const roomOf = s => s.r || s.v.find(v => verClass(v) === 'hall') || '';
+const extraTags = s => s.v.filter(v => verClass(v) === 'other');
+function showTags(s) {
+  const halls = showHalls(s);
+  const lang = showLang(s);
+  return (halls.length ? halls.map(h => `<span class="tag special">${esc(h)}</span>`).join('') : '<span class="tag">一般廳</span>')
+    + (lang ? `<span class="tag lang">${esc(lang)}</span>` : '')
+    + extraTags(s).map(v => `<span class="tag">${esc(v)}</span>`).join('');
 }
 
 // 共用：46×69 小海報（TMDB；沒有就漸層加片名）、分級彩色徽章
@@ -395,9 +437,10 @@ function renderStSheet() {
 
   // 版本篩選（語言版本另外用下拉選單）
   const verCount = new Map(), langCount = new Map();
-  for (const s of dayShows) for (const v of s.v) {
-    const m = verClass(v) === 'lang' ? langCount : verCount;
-    m.set(v, (m.get(v) || 0) + 1);
+  for (const s of dayShows) {
+    for (const v of [...showHalls(s), ...extraTags(s)]) verCount.set(v, (verCount.get(v) || 0) + 1);
+    const l = showLang(s);
+    if (l) langCount.set(l, (langCount.get(l) || 0) + 1);
   }
   if (ST.lang !== 'all' && !langCount.has(ST.lang)) ST.lang = 'all';
   const plainCount = dayShows.filter(s => !s.v.some(v => verClass(v) === 'special')).length;
@@ -412,9 +455,9 @@ function renderStSheet() {
   let list = dayShows;
   if (ST.ver === '_special') list = list.filter(s => s.v.some(v => verClass(v) === 'special'));
   else if (ST.ver === '_plain') list = list.filter(s => !s.v.some(v => verClass(v) === 'special'));
-  else if (ST.ver !== 'all') list = list.filter(s => s.v.includes(ST.ver));
+  else if (ST.ver !== 'all') list = list.filter(s => showHalls(s).includes(ST.ver) || s.v.includes(ST.ver));
   if (ST.th !== 'all') list = list.filter(s => s.t === ST.th);
-  if (ST.lang !== 'all') list = list.filter(s => s.v.includes(ST.lang));
+  if (ST.lang !== 'all') list = list.filter(s => showLang(s) === ST.lang);
   const started = list.filter(s => s.start <= now);
   const shown = ST.showStarted ? list : list.filter(s => s.start > now);
 
@@ -448,8 +491,8 @@ function renderStSheet() {
     const body = (x, i) => {
       const th = ST.data.theaterById[x.t];
       return `<div class="grow">
-          <div class="t">${esc(th?.name || x.t)}${x.r ? ` <span class="room">${esc(x.r)}</span>` : ''}${past && i === 0 ? ' <span class="started">已開演</span>' : ''}</div>
-          <div class="tags">${tagsHTML(x.v, '一般廳')}${i === 0 ? soon : ''}</div>
+          <div class="t">${esc(th?.name || x.t)}${roomOf(x) ? ` <span class="room">${esc(roomOf(x))}</span>` : ''}${past && i === 0 ? ' <span class="started">已開演</span>' : ''}</div>
+          <div class="tags">${showTags(x)}${i === 0 ? soon : ''}</div>
         </div>`;
     };
     const link = x => { const href = safeUrl(ST.data.theaterById[x.t]?.site || ''); return href ? `href="${esc(href)}" target="_blank" rel="noopener"` : ''; };
@@ -618,14 +661,14 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
     if (label !== last) { sep = `<div class="hour-label">${label}</div>`; last = label; }
     const end = f?.runtime ? `<div class="end">到 ${hhmm(s.start + f.runtime * 60000)}</div>` : '';
     const main = film ? `${esc(f?.title || '')} ${ratingBadge(f?.rating)}` : esc(th?.name || '');
-    const sub = [film && theater ? th?.name : '', s.r || ''].filter(Boolean).join(' · ');
+    const sub = [film && theater ? th?.name : '', roomOf(s)].filter(Boolean).join(' · ');
     return `${sep}<button class="row show-row" data-action="open-st" data-film="${esc(s.f)}" data-date="${s.d}" data-th="${theater ? '' : esc(s.t)}" ${ver ? `data-ver="${esc(ver)}"` : ''}>
         <div class="tm"><div class="hhmm">${s.time}</div>${end}</div>
         ${film ? miniPoster(s.f) : ''}
         <div class="grow">
           <div class="t">${main}</div>
           ${sub ? `<div class="s">${esc(sub)}</div>` : ''}
-          <div class="tags">${tagsHTML(s.v)}</div>
+          <div class="tags">${showTags(s)}</div>
         </div>
       </button>`;
   }).join('');
