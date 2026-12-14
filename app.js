@@ -11,11 +11,12 @@ const LS = {
 // 首頁五大區
 const VIEWS = {
   home: { title: '台中電影' },
-  film: { title: '找電影', icon: '🎬', name: '我只看這部電影', },
-  theater: { title: '找影城', icon: '🏢', name: '我只在這間影城看' },
-  time: { title: '找時段', icon: '🕒', name: '我只在這個時段看' },
-  hall: { title: '找特殊廳', icon: '✨', name: '我只看特殊廳' },
-  rating: { title: '找好評', icon: '⭐', name: '我只看高評價電影' },
+  film: { title: '找電影', icon: '🎬' },
+  time: { title: '找時段', icon: '🕒' },
+  theater: { title: '找影城', icon: '🏢' },
+  hall: { title: '找特殊廳', icon: '✨' },
+  rating: { title: '找好評', icon: '⭐' },
+  hot: { title: '找熱門', icon: '🔥' },
 };
 
 const state = {
@@ -25,6 +26,7 @@ const state = {
   from: 19, to: 23,  // 時段區：自訂
   hall: null,        // 特殊廳區
   minRating: 7,      // 評價區
+  hotBy: 'shows',    // 熱門區：shows 台中排片數、tmdb TMDB 熱門度
   detailId: null,
 };
 
@@ -476,7 +478,7 @@ function render() {
     view.innerHTML = html;
     return;
   }
-  const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView }[v];
+  const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView, hot: renderHotView }[v];
   view.innerHTML = fn();
 }
 
@@ -510,11 +512,12 @@ function renderHome() {
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: getKey() ? '依 TMDB 評分排序' : '需要 TMDB 金鑰',
+    hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
   };
-  const tiles = ['film', 'theater', 'time', 'hall', 'rating'].map((k, i) => `
+  const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot'].map((k, i) => `
     <button class="tile t${i + 1}" data-action="go" data-view="${k}">
       <span class="ic">${VIEWS[k].icon}</span>
-      <span class="grow"><span class="tt">${VIEWS[k].name}</span><span class="ts">${esc(info[k])}</span></span>
+      <span class="grow"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>
       <span class="chev">›</span>
     </button>`).join('');
   const upd = ST.data ? new Date(ST.data.updated) : null;
@@ -773,6 +776,7 @@ const RATE_TTL = 3 * 86400e3, NONE_TTL = 86400e3;
 function rateOf(fid) {
   const c = RT.cache[fid];
   if (!c) return null;
+  if (!c.none && c.pop == null) return null;
   if (Date.now() - c.t > (c.none ? NONE_TTL : RATE_TTL)) return null;
   return c;
 }
@@ -785,7 +789,7 @@ async function tmdbMatch(f) {
   const recent = r => !r.release_date || Math.abs(+r.release_date.slice(0, 4) - year) <= 1;
   const r = rs.find(r => normTitle(r.title) === n && recent(r)) || rs.find(r => normTitle(r.title) === n)
     || rs.find(r => normTitle(r.original_title) === n) || rs.find(recent) || rs[0];
-  return r ? { id: r.id, v: r.vote_average || 0, n: r.vote_count || 0, p: r.poster_path || '', t: Date.now() } : { none: 1, t: Date.now() };
+  return r ? { id: r.id, v: r.vote_average || 0, n: r.vote_count || 0, p: r.poster_path || '', pop: r.popularity || 0, t: Date.now() } : { none: 1, t: Date.now() };
 }
 async function ensureRatings() {
   if (RT.running || !ST.data || !getKey()) return;
@@ -799,13 +803,13 @@ async function ensureRatings() {
       try { RT.cache[fid] = await tmdbMatch(ST.data.filmById[fid]); }
       catch (e) { if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) RT.error = e; }
       RT.done++;
-      if (state.view === 'rating' && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
+      if (['rating', 'hot'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
     }
   };
   await Promise.all([worker(), worker(), worker()]);
   save(LS.rate, RT.cache);
   RT.running = false;
-  if (state.view === 'rating' || state.view === 'home') render();
+  if (['rating', 'hot', 'home'].includes(state.view)) render();
 }
 function renderRatingView() {
   if (!getKey()) return noKeyHTML();
@@ -842,6 +846,62 @@ function renderRatingView() {
     ${state.minRating === 0 && unrated.length ? `<div class="section-label">評分人數太少</div><div class="list">${unrated.map(row).join('')}</div>` : ''}
     <p class="hint">評分來自 TMDB（滿分 10），片名自動比對，偶爾可能對錯片。點 ⓘ 看電影介紹。</p>
     <p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+}
+
+/* ----- 第六區：找熱門 ----- */
+// Google 沒有公開搜尋次數，改用：台中未來 7 天的排片數（影城會多排熱門片），或 TMDB 熱門度
+function hotList() {
+  const now = Date.now(), week = now + 7 * 86400e3;
+  const m = new Map();
+  for (const s of ST.data.shows) {
+    if (s.start <= now || s.start > week) continue;
+    let g = m.get(s.f);
+    if (!g) m.set(s.f, g = { f: ST.data.filmById[s.f], n: 0, ths: new Set(), next: s, sp: 0 });
+    g.n++; g.ths.add(s.t);
+    if (s.v.some(v => verClass(v) === 'special')) g.sp++;
+  }
+  return [...m.values()].filter(g => g.f).sort((a, b) => b.n - a.n || b.ths.size - a.ths.size);
+}
+function renderHotView() {
+  const wait = needData();
+  if (wait) return wait;
+  const byTmdb = state.hotBy === 'tmdb';
+  let list = hotList();
+  let note = '依台中各影城未來 7 天排了幾場排序。影城通常會幫熱門片排比較多場、開比較大的廳。';
+  let extra = '';
+  if (byTmdb) {
+    if (!getKey()) return chipsHot() + noKeyHTML();
+    ensureRatings();
+    const withPop = list.filter(g => rateOf(g.f.id)?.pop);
+    const missing = list.length - withPop.length;
+    list = withPop.sort((a, b) => rateOf(b.f.id).pop - rateOf(a.f.id).pop);
+    note = 'TMDB 熱門度：依全球使用者在 TMDB 上的瀏覽、搜尋、收藏、評分等活躍度計算，每天更新。';
+    extra = RT.running ? `<p class="hint">正在比對 TMDB… ${RT.done}/${RT.total}</p>` : (missing ? `<p class="hint">${missing} 部在 TMDB 找不到，沒有列出。</p>` : '');
+  }
+  const top = list[0] ? (byTmdb ? rateOf(list[0].f.id).pop : list[0].n) : 1;
+  const rows = list.map((g, i) => {
+    const r = rateOf(g.f.id);
+    const val = byTmdb ? r.pop : g.n;
+    const nx = g.next;
+    const [, mo, d] = nx.d.split('-').map(Number);
+    const when = nx.d === today() ? nx.time : `${mo}/${d} ${nx.time}`;
+    return `<div class="row hot-row" data-action="open-st" data-film="${esc(g.f.id)}">
+        <div class="rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
+        <div class="grow">
+          <div class="t">${esc(g.f.title)}</div>
+          <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `（特殊廳 ${g.sp}）` : ''}</div>
+          <div class="bar"><i style="width:${Math.max(4, Math.round(val / top * 100))}%"></i></div>
+          <div class="s">下一場 ${when}${r && !r.none && r.n >= 10 ? ` · <span class="score">★ ${r.v.toFixed(1)}</span>` : ''}</div>
+        </div>
+        ${r?.id ? `<button class="info-btn" data-action="detail" data-id="${r.id}" aria-label="電影介紹">ⓘ</button>` : ''}
+      </div>`;
+  }).join('');
+  return `${chipsHot()}<p class="hint" style="margin:0 4px 8px">${note}</p>${extra}
+    ${list.length ? `<div class="list">${rows}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有資料</div>')}
+    ${byTmdb ? '<p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>' : CREDIT}`;
+}
+function chipsHot() {
+  return `<div class="chips">${[['shows', '台中排片數'], ['tmdb', 'TMDB 熱門度']].map(([k, l]) => `<button class="chip ${state.hotBy === k ? 'on' : ''}" data-action="hot-by" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 
 const CREDIT = '<p class="credit">場次資料來自各影城官網與開眼電影網，實際場次以各影城官網為準。</p>';
@@ -1066,6 +1126,7 @@ document.addEventListener('click', e => {
   else if (act === 'slot') { state.slot = a.dataset.slot; render(); }
   else if (act === 'hall') { state.hall = a.dataset.hall; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
+  else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'scroll-showtimes') {
     e.preventDefault();
     $('#showtimes').scrollIntoView({ behavior: 'smooth', block: 'start' });

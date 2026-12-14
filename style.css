@@ -277,6 +277,7 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .tile.t3 .ic { background: rgba(255,159,10,.18); }
 .tile.t4 .ic { background: rgba(255,214,10,.18); }
 .tile.t5 .ic { background: rgba(191,90,242,.18); }
+.tile.t6 .ic { background: rgba(255,69,58,.18); }
 
 /* 影城區：每部片一張卡、時間排一排 */
 .fcard { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
@@ -303,3 +304,12 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .info-btn { width: 36px; height: 36px; border-radius: 18px; color: var(--blue); font-size: 20px; flex: none; }
 .info-btn:active { background: var(--card2); }
 .show-row { width: 100%; text-align: left; }
+
+/* 熱門區 */
+.hot-row { align-items: center; cursor: pointer; }
+.hot-row .t { font-weight: 600; }
+.hot-row .rank { width: 28px; flex: none; text-align: center; font-size: 18px; font-weight: 800; color: var(--sub); font-variant-numeric: tabular-nums; }
+.hot-row .rank.top { color: #ff9f0a; }
+.hot-row .bar { height: 4px; border-radius: 2px; background: var(--card2); margin: 6px 0 4px; overflow: hidden; }
+.hot-row .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff453a, #ff9f0a); border-radius: 2px; }
+.hot-row .score { color: var(--yellow); }
