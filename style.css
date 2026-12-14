@@ -334,16 +334,19 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .hot-row .score { color: var(--yellow); }
 
 /* 找電影：海報牆 */
-.shelf { margin: 6px -12px 18px; }
+.shelf { margin: 6px -12px 18px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.poster img.fade { opacity: 0; transition: opacity .25s; }
+.poster img.fade.in { opacity: 1; }
 .shelf h3 { margin: 0 16px 8px; font-size: 19px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
 .shelf h3 small { font-size: 12px; font-weight: 400; color: var(--sub); }
 .hscroll {
   display: flex; gap: 10px; overflow-x: auto; padding: 0 16px 4px;
-  scroll-snap-type: x proximity; scroll-padding: 0 16px; scrollbar-width: none;
+  overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none;
 }
 .hscroll::-webkit-scrollbar { display: none; }
-.pcard { width: 118px; flex: none; text-align: left; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: flex-start; align-self: flex-start; }
-.pcard:active .poster { opacity: .7; }
+.pcard { width: 118px; flex: none; text-align: left; display: flex; flex-direction: column; justify-content: flex-start; align-self: flex-start; }
+.pcard .poster { transition: opacity .15s; }
+.pcard:active .poster { opacity: .7; transition-delay: .12s; }
 .pcard.past { opacity: .5; }
 .pcard .poster { border-radius: 8px; }
 .pcard .poster .noimg { font-size: 13px; font-weight: 600; color: var(--text); background: linear-gradient(160deg, #3a3a3c, #1c1c1e); line-height: 1.35; }

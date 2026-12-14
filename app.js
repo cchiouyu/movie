@@ -25,6 +25,7 @@ const state = {
   slot: 'soon',      // 時段區
   from: 19, to: 23,  // 時段區：自訂
   hall: null,        // 特殊廳區
+  hallCat: null,
   minRating: 7,      // 評價區
   hotAll: false,
   hotBy: 'shows',    // 熱門區：shows 台中排片數、tmdb TMDB 熱門度
@@ -610,7 +611,7 @@ function filmSummary(fid, dayShows) {
 
 function posterCard(x, { dateNote = '' } = {}) {
   const f = x.f;
-  const img = x.r?.p ? `<img loading="lazy" src="${IMG}w342${esc(x.r.p)}" alt="">` : `<div class="noimg">${esc(f.title)}</div>`;
+  const img = x.r?.p ? posterImg(x.r.p) : `<div class="noimg">${esc(f.title)}</div>`;
   const rs = RATING_SHORT[f.rating] || '';
   const meta = [x.lang, f.runtime ? `${f.runtime}分` : ''].filter(Boolean).join(' · ');
   return `<button class="pcard ${x.up || dateNote ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}" ${x.first ? `data-date="${x.first.d}"` : ''}>
@@ -640,7 +641,7 @@ function renderFilmView() {
       ${dateChips(dates)}
       <p class="hint" style="margin:2px 4px 10px">台中 ${new Set(upcoming().map(s => s.t)).size} 間影城有場次 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
         · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button>
-        ${getKey() ? (RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : '') : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
+        ${getKey() ? `<span id="poster-prog">${RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : ''}</span>` : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
       ${ST.date ? coverageHint(ST.date) : ''}
     </div>`;
 
@@ -757,11 +758,11 @@ function renderTheaterView() {
 /* ----- 第三區：找時段 ----- */
 const SLOTS = [
   { id: 'soon', label: '接下來 3 小時' },
-  { id: 'morning', label: '早場 12 點前', h: [5, 12] },
-  { id: 'noon', label: '午場 12–17', h: [12, 17] },
-  { id: 'eve', label: '傍晚 17–20', h: [17, 20] },
-  { id: 'night', label: '晚場 20–23', h: [20, 23] },
-  { id: 'late', label: '深夜 23 點後', h: [23, 29] },
+  { id: 'morning', label: '早場 05:00–12:00', h: [5, 12] },
+  { id: 'noon', label: '午場 12:00–17:00', h: [12, 17] },
+  { id: 'eve', label: '傍晚 17:00–20:00', h: [17, 20] },
+  { id: 'night', label: '晚場 20:00–23:00', h: [20, 23] },
+  { id: 'late', label: '深夜 23:00–隔天 05:00', h: [23, 29] },
   { id: 'custom', label: '自訂' },
 ];
 // 以「場次日」計算的小時：凌晨 00–04 點算前一天的 24–28 點
@@ -772,7 +773,7 @@ function renderTimeView() {
   if (wait) return wait;
   const now = Date.now();
   const slot = SLOTS.find(x => x.id === state.slot) || SLOTS[0];
-  const chips = `<div class="chips">${SLOTS.map(x => `<button class="chip ${x.id === slot.id ? 'on' : ''}" data-action="slot" data-slot="${x.id}">${x.label}</button>`).join('')}</div>`;
+  const chips = `<div class="chips">${SLOTS.map(x => `<button class="chip ${x.id === slot.id ? 'on' : ''}" data-action="slot" data-slot="${x.id}">${x.id === 'soon' ? `接下來 3 小時 ${hhmm(now)}–${hhmm(now + 3 * 3600e3)}` : x.label}</button>`).join('')}</div>`;
   let list, head = '';
   if (slot.id === 'soon') {
     list = upcoming().filter(s => s.start <= now + 3 * 3600e3);
@@ -803,12 +804,19 @@ function renderTimeView() {
 /* ----- 第四區：找特殊廳 ----- */
 // 各影城寫法不同（IMAX版、TITAN廳、ULTRA 4DX…），歸成同一類
 const HALL_KEYS = [
-  [/IMAX/i, 'IMAX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/MX4D/i, 'MX4D'], [/D-?BOX/i, 'D-BOX'],
+  [/IMAX/i, 'IMAX'], [/ULTRA ?4DX/i, 'ULTRA 4DX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/MX4D/i, 'MX4D'], [/D-?BOX/i, 'D-BOX'],
   [/TITAN/i, 'TITAN'], [/Gold ?Class/i, 'Gold Class'],
   // 杜比視界＋全景聲（秀泰 DVA、新光 Dolby Vision+Atmos）和只有全景聲的杜比 ATMOS 廳分開
   [/DVA|Dolby ?Vision|杜比視界/i, 'Dolby Vision+Atmos'], [/杜比|Dolby|ATMOS/i, '杜比 ATMOS'], [/LED/i, 'LED'],
   [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/巨幕/, '巨幕'], [/INFINITY ?VISION/i, 'INFINITY VISION'],
 ];
+const HALL_CATS = [
+  ['大銀幕', ['IMAX', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
+  ['動感', ['4DX', 'ULTRA 4DX', 'MX4D', 'D-BOX']],
+  ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
+  ['豪華座椅', ['Gold Class', 'LUXE', '丹普', 'VIP']],
+];
+const hallCat = k => (HALL_CATS.find(([, ks]) => ks.includes(k)) || ['其他'])[0];
 function hallKey(v) {
   for (const [re, k] of HALL_KEYS) if (re.test(v)) return k;
   return v;
@@ -829,8 +837,15 @@ function renderHallView() {
   const up = upcoming();
   const stats = hallStats(up);
   if (!stats.size) return `<div class="empty">目前沒有特殊廳的場次</div>${CREDIT}`;
-  if (!state.hall || !stats.has(state.hall)) state.hall = [...stats.keys()][0];
-  const chips = `<div class="chips">${[...stats.entries()].map(([k, n]) => `<button class="chip v-special ${k === state.hall ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join('')}</div>`;
+  // 兩層：上排分類（大銀幕、動感、音效、豪華座椅），下排該類的廳
+  const cats = new Map();
+  for (const [k, n] of stats) { const c = hallCat(k); cats.set(c, (cats.get(c) || 0) + n); }
+  const catOrder = [...HALL_CATS.map(([c]) => c), '其他'].filter(c => cats.has(c));
+  if (!state.hall || !stats.has(state.hall)) state.hall = null;
+  if (!catOrder.includes(state.hallCat)) state.hallCat = state.hall ? hallCat(state.hall) : catOrder[0];
+  if (!state.hall || hallCat(state.hall) !== state.hallCat) state.hall = [...stats.keys()].find(k => hallCat(k) === state.hallCat);
+  const chips = `<div class="chips">${catOrder.map(c => `<button class="chip ${c === state.hallCat ? 'on' : ''}" data-action="hall-cat" data-cat="${esc(c)}">${esc(c)} <span class="n">${cats.get(c)}</span></button>`).join('')}</div>
+    <div class="chips">${[...stats.entries()].filter(([k]) => hallCat(k) === state.hallCat).map(([k, n]) => `<button class="chip v-special ${k === state.hall ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join('')}</div>`;
   const mine = ST.data.shows.filter(s => isHall(s, state.hall));
   const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
   pickDate(dates);
@@ -893,13 +908,44 @@ async function ensureRatings() {
       try { RT.cache[fid] = await tmdbMatch(ST.data.filmById[fid]); }
       catch (e) { if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) RT.error = e; }
       RT.done++;
-      if (['rating', 'hot', 'film'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
+      if (state.view === 'film') patchPosters();
+      else if (['rating', 'hot'].includes(state.view) && Date.now() - lastPaint > 600) { lastPaint = Date.now(); render(); }
     }
   };
   await Promise.all([worker(), worker(), worker()]);
   save(LS.rate, RT.cache);
   RT.running = false;
-  if (['rating', 'hot', 'home', 'film'].includes(state.view)) render();
+  if (state.view === 'film') renderWhenIdle();
+  else if (['rating', 'hot', 'home'].includes(state.view)) render();
+}
+// 海報牆：把剛抓到的海報補進現有的卡片，不換掉整排（避免切斷滑動慣性）
+function patchPosters() {
+  document.querySelectorAll('.pcard[data-film]').forEach(card => {
+    const r = RT.cache[card.dataset.film];
+    const box = $('.poster', card);
+    if (!r?.p || !box || $('img', box)) return;
+    $('.noimg', box)?.remove();
+    box.insertAdjacentHTML('afterbegin', posterImg(r.p));
+  });
+  const prog = $('#poster-prog');
+  if (prog) prog.textContent = RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : '';
+}
+// 第一次出現的海報淡入；已經顯示過的（重畫時）直接顯示，避免整排閃一下
+const shownPosters = new Set();
+window.posterShown = img => { img.classList.add('in'); shownPosters.add(img.dataset.p); };
+const posterImg = p => shownPosters.has(p)
+  ? `<img loading="lazy" decoding="async" src="${IMG}w342${esc(p)}" alt="">`
+  : `<img class="fade" loading="lazy" decoding="async" data-p="${esc(p)}" src="${IMG}w342${esc(p)}" alt="" onload="posterShown(this)">`;
+// 使用者正在滑動或捲動時先不要重畫
+let lastScrollAt = 0;
+document.addEventListener('scroll', () => { lastScrollAt = Date.now(); }, { capture: true, passive: true });
+document.addEventListener('touchmove', () => { lastScrollAt = Date.now(); }, { passive: true });
+let idleTimer = null;
+function renderWhenIdle() {
+  clearTimeout(idleTimer);
+  const wait = 900 - (Date.now() - lastScrollAt);
+  if (wait > 0) { idleTimer = setTimeout(renderWhenIdle, wait); return; }
+  render();
 }
 function renderRatingView() {
   if (!getKey()) return noKeyHTML();
@@ -1218,6 +1264,7 @@ document.addEventListener('click', e => {
   else if (act === 'st-reload') loadShowtimes(true);
   else if (act === 'slot') { state.slot = a.dataset.slot; render(); }
   else if (act === 'hall') { state.hall = a.dataset.hall; render(); }
+  else if (act === 'hall-cat') { state.hallCat = a.dataset.cat; state.hall = null; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'hot-all') { state.hotAll = true; render(); }
@@ -1286,7 +1333,8 @@ window.addEventListener('popstate', ev => {
 // 每分鐘更新「已開演」「幾分鐘後」
 setInterval(() => {
   if (!$('#st-sheet').hidden) renderStSheet();
-  else if (document.activeElement?.id !== 'st-q' && !['t-from', 't-to'].includes(document.activeElement?.id)) render();
+  else if (state.view === 'film') { if (document.activeElement?.id !== 'st-q') renderWhenIdle(); }
+  else if (!['t-from', 't-to'].includes(document.activeElement?.id)) render();
 }, 60000);
 
 // 詳細頁往下捲時，頂部列改為不透明
