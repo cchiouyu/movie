@@ -426,9 +426,15 @@ function renderStSheet() {
     ...vers.map(v => chip(v, v, verCount.get(v))),
   ].join('');
 
+  // 同一個時間有好幾個影廳（或影城）時，時間只顯示一次，影廳疊在右邊
+  const groups = [];
+  for (const s of shown) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].start === s.start) g.push(s); else groups.push([s]);
+  }
   let lastLabel = '';
-  const rows = shown.map(s => {
-    const th = ST.data.theaterById[s.t];
+  const rows = groups.map(g => {
+    const s = g[0];
     const d = new Date(s.start);
     const h = d.getHours();
     const label = h < 5 && s.time < '05:00' ? '凌晨（隔天）' : `${pad2(h)}:00`;
@@ -438,15 +444,25 @@ function renderStSheet() {
     const mins = Math.round((s.start - now) / 60000);
     const soon = !past && mins <= 120 ? `<span class="soon">${mins < 60 ? mins + ' 分鐘後' : Math.floor(mins / 60) + ' 小時 ' + (mins % 60) + ' 分後'}</span>` : '';
     const end = f.runtime ? `<div class="end">~${hhmm(s.start + f.runtime * 60000)}</div>` : '';
-    const href = safeUrl(th?.site || '');
-    return `${sep}<a class="row show-row ${past ? 'past' : ''}" ${href ? `href="${esc(href)}" target="_blank" rel="noopener"` : ''}>
-        <div class="tm"><div class="hhmm">${s.time}</div>${end}</div>
-        <div class="grow">
-          <div class="t">${esc(th?.name || s.t)}${s.r ? ` <span class="room">${esc(s.r)}</span>` : ''}${past ? ' <span class="started">已開演</span>' : ''}</div>
-          <div class="tags">${tagsHTML(s.v, '一般廳')}${soon}</div>
-        </div>
-        ${href ? '<span class="chev">›</span>' : ''}
+    const tm = `<div class="tm"><div class="hhmm">${s.time}</div>${end}</div>`;
+    const body = (x, i) => {
+      const th = ST.data.theaterById[x.t];
+      return `<div class="grow">
+          <div class="t">${esc(th?.name || x.t)}${x.r ? ` <span class="room">${esc(x.r)}</span>` : ''}${past && i === 0 ? ' <span class="started">已開演</span>' : ''}</div>
+          <div class="tags">${tagsHTML(x.v, '一般廳')}${i === 0 ? soon : ''}</div>
+        </div>`;
+    };
+    const link = x => { const href = safeUrl(ST.data.theaterById[x.t]?.site || ''); return href ? `href="${esc(href)}" target="_blank" rel="noopener"` : ''; };
+    const chev = x => safeUrl(ST.data.theaterById[x.t]?.site || '') ? '<span class="chev">›</span>' : '';
+    if (g.length === 1) {
+      return `${sep}<a class="row show-row ${past ? 'past' : ''}" ${link(s)}>
+        ${tm}${body(s, 0)}${chev(s)}
       </a>`;
+    }
+    return `${sep}<div class="row show-row show-grp ${past ? 'past' : ''}">
+        ${tm}
+        <div class="grp">${g.map((x, i) => `<a class="sub" ${link(x)}>${body(x, i)}${chev(x)}</a>`).join('')}</div>
+      </div>`;
   }).join('');
 
   const html = `<div class="sheet-bar solid safe-top">
