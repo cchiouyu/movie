@@ -39,10 +39,17 @@ jobs:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
         run: |
-          [ -z "$RELAY_URL" ] && exit 0
-          curl -sS -m 60 -X POST -H "x-relay-token: $RELAY_TOKEN" \
-            -H 'content-type: application/x-www-form-urlencoded' --data 'CinemaCode=TZ' \
-            -o probe/vieshow-TZ.html "${RELAY_URL%/}/?url=$(printf %s 'https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes' | jq -sRr @uri)" || true
+          node -e '
+            const fs = require("fs");
+            const relay = process.env.RELAY_URL.trim().replace(/\/$/, ""), token = process.env.RELAY_TOKEN.trim();
+            (async () => {
+              const r = await fetch(relay + "/?url=" + encodeURIComponent("https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes"), {
+                method: "POST", headers: { "x-relay-token": token, "content-type": "application/x-www-form-urlencoded" }, body: "CinemaCode=TZ" });
+              const t = await r.text();
+              console.log("HTTP", r.status, t.length);
+              fs.writeFileSync("probe/vieshow-TZ.html", t);
+            })().catch(e => console.log("失敗", e.message));
+          '
           ls -l probe
 
       - name: 把抓到的網頁存到 probe-results 分支
