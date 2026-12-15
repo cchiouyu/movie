@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.34.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -177,13 +177,22 @@ function sheetBar(extra) {
 function ratingsBoxHTML(d, stFilm) {
   const x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
   const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
-  const cards = [];
-  if (d.vote_count > 0) cards.push(['TMDB', `★ ${d.vote_average.toFixed(1)}`, 'score', `${num(d.vote_count)} 人評分${d.vote_count < MIN_VOTES ? '・人數少' : ''}`]);
-  if (x.imdb?.v) cards.push(['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]);
-  if (Number.isFinite(x.imdb?.rt)) cards.push(['爛番茄', `🍅 ${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']);
-  if (x.ptt?.n >= PTT_MIN) cards.push(['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]);
-  else if (x.ptt?.n > 0) cards.push(['PTT 好評', '—', 'ptt', `只有 ${x.ptt.n} 篇心得，不計分`]);
-  if (!cards.length) return '';
+  // 四種評分都列出來；沒有分數的顯示「—」和原因
+  const none = !stFilm ? '台中上映後才會查' : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
+  const cards = [
+    d.vote_count > 0
+      ? ['TMDB', `★ ${d.vote_average.toFixed(1)}`, 'score', `${num(d.vote_count)} 人評分${d.vote_count < MIN_VOTES ? '・人數少' : ''}`]
+      : ['TMDB', '—', 'na', '尚無評分'],
+    x.imdb?.v
+      ? ['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]
+      : ['IMDb', '—', 'na', none],
+    Number.isFinite(x.imdb?.rt)
+      ? ['爛番茄', `🍅 ${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']
+      : ['爛番茄', '—', 'na', none],
+    x.ptt?.n >= PTT_MIN
+      ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
+      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : none],
+  ];
   const upd = XR.data && stFilm ? `<p class="hint">IMDb、爛番茄、PTT 每天更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => `<div class="rate-card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${sub}</div></div>`).join('')}</div>${upd}`;

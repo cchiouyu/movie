@@ -413,6 +413,7 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .rate-card .k { font-size: 12px; color: var(--sub); }
 .rate-card .v { font-size: 22px; font-weight: 700; margin: 2px 0; }
 .rate-card .s { font-size: 12px; color: var(--sub); }
+.rate-card .v.na { color: var(--sub); font-weight: 400; }
 .rt.fresh { color: #ff6347; }
 .rt.rotten { color: #9acd32; }
 .ptt { color: var(--text); }
