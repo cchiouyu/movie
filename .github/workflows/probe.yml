@@ -43,11 +43,12 @@ jobs:
             const fs = require("fs");
             const relay = process.env.RELAY_URL.trim().replace(/\/$/, ""), token = process.env.RELAY_TOKEN.trim();
             (async () => {
-              const r = await fetch(relay + "/?url=" + encodeURIComponent("https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes"), {
-                method: "POST", headers: { "x-relay-token": token, "content-type": "application/x-www-form-urlencoded" }, body: "CinemaCode=TZ" });
-              const t = await r.text();
-              console.log("HTTP", r.status, t.length);
-              fs.writeFileSync("probe/vieshow-TZ.html", t);
+              for (const [name, url] of [["vs-ticketing", "https://www.vscinemas.com.tw/vsTicketing/ticketing/booking.aspx"], ["vs-ticketing-home", "https://www.vscinemas.com.tw/vsTicketing/"], ["vs-home", "https://www.vscinemas.com.tw/"]]) {
+                const r = await fetch(relay + "/?url=" + encodeURIComponent(url), { headers: { "x-relay-token": token } });
+                const t = await r.text();
+                console.log(name, "HTTP", r.status, t.length);
+                fs.writeFileSync("probe/" + name + ".html", t);
+              }
             })().catch(e => console.log("失敗", e.message));
           '
           ls -l probe
