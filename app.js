@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.33.0';
+const APP_VERSION = '1.33.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1190,7 +1190,7 @@ function scoreLine(sc) {
   return [
     sc.tmdb ? `<b class="score">★ ${sc.tmdb.v.toFixed(1)}</b> TMDB` : '',
     sc.imdb ? `<b class="score imdb">IMDb ${sc.imdb.v.toFixed(1)}</b>` : '',
-    sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">🍅 爛番茄 ${sc.rt}%</b>` : '',
+    sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">🍅 ${sc.rt}%</b>` : '',
     sc.ptt ? `<b class="ptt ${sc.ptt.pct >= 70 ? 'good' : sc.ptt.pct < 40 ? 'bad' : ''}">PTT 好評 ${sc.ptt.pct}%</b>（${sc.ptt.n} 篇）` : '',
   ].filter(Boolean).join(' · ');
 }
