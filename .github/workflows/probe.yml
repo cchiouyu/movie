@@ -34,6 +34,17 @@ jobs:
           新光Gist https://api.github.com/gists/42f24f5c44b10f1ea31b5e77d6183908
           EOF
 
+      - name: 經台灣代抓服務抓威秀場次頁（看訂票連結格式）
+        env:
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
+        run: |
+          [ -z "$RELAY_URL" ] && exit 0
+          curl -sS -m 60 -X POST -H "x-relay-token: $RELAY_TOKEN" \
+            -H 'content-type: application/x-www-form-urlencoded' --data 'CinemaCode=TZ' \
+            -o probe/vieshow-TZ.html "${RELAY_URL%/}/?url=$(printf %s 'https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes' | jq -sRr @uri)" || true
+          ls -l probe
+
       - name: 把抓到的網頁存到 probe-results 分支
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
