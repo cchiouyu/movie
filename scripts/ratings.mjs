@@ -5,6 +5,7 @@
 // - IMDb 評分、爛番茄新鮮度：OMDb（需要 OMDB_KEY，免費金鑰；沒設定就跳過）。先用 IMDb 編號查，查不到改用英文片名＋年份
 // - PTT：movie 版搜尋片名主標題，只算標題有雷標籤的原文（不算 Re:），只算上映前 45 天之後的文章（避免算到前作）
 import { readFile, writeFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 
 const SHOWTIMES = new URL('../data/taichung.json', import.meta.url);
 const OUT = new URL('../data/ratings.json', import.meta.url);
@@ -54,6 +55,26 @@ async function omdb(params) {
   const body = await get(u, { delay: 300 });
   const j = body ? JSON.parse(body) : null;
   return j && j.Response === 'True' ? j : null;
+}
+// IMDb 官方每日資料集（title.ratings.tsv.gz，個人非商業用途免費）：分數、人數最新、最齊，
+// OMDb 對新片常常還是 N/A，所以分數以這份為準，OMDb 只用來找編號和爛番茄
+async function loadImdbDataset() {
+  const res = await fetch('https://datasets.imdbws.com/title.ratings.tsv.gz', { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(120000) });
+  if (!res.ok) throw new Error(`IMDb 資料集 HTTP ${res.status}`);
+  const text = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
+  const map = new Map();
+  for (const line of text.split('\n')) {
+    const [id, v, n] = line.split('\t');
+    if (id?.startsWith('tt')) map.set(id, [parseFloat(v), parseInt(n, 10)]);
+  }
+  return map;
+}
+let IMDB_DS = null;
+function withDataset(r, info) {
+  const id = r?.id || info.imdb;
+  const ds = id && IMDB_DS?.get(id);
+  if (!ds) return r;
+  return { ...(r || {}), id, v: ds[0], n: ds[1] };
 }
 async function imdbRating(info) {
   if (!OMDB_KEY) return null;
@@ -163,6 +184,8 @@ async function main() {
   const films = {};
   const fails = [];
   let pttOk = 0, pttFail = 0;
+  try { IMDB_DS = await loadImdbDataset(); console.log(`IMDb 資料集：${IMDB_DS.size} 筆`); }
+  catch (e) { fails.push(`IMDb 資料集: ${e.message}`); }
   // 同一個搜尋關鍵字有多部片在上映（沙丘、沙丘：第二部、沙丘：第三部）→ 用續集編號分開
   const byKw = {};
   for (const f of st.films) (byKw[keywords(f.title)[0]] ||= []).push(f);
@@ -177,7 +200,7 @@ async function main() {
       out.info = fresh ? old.info : await atmoviesInfo(f.id, f.title);
       out.infoAt = fresh ? old.infoAt : Date.now();
     } catch (e) { out.info = old.info || {}; out.infoAt = old.infoAt || 0; fails.push(`開眼 ${f.title}: ${e.message}`); }
-    try { out.imdb = await imdbRating(out.info) ?? old.imdb ?? null; }
+    try { out.imdb = withDataset(await imdbRating(out.info), out.info) ?? old.imdb ?? null; }
     catch (e) { out.imdb = old.imdb ?? null; fails.push(`OMDb ${f.title}: ${e.message}`); }
     try {
       const start = out.info.release || f.since || new Date().toISOString().slice(0, 10);
