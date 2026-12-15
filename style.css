@@ -408,6 +408,8 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .info-list .grow { font-size: 14px; line-height: 1.5; }
 .actions .wide { grid-column: 1 / -1; }
 .score.imdb { color: #f5c518; }
+.rt.fresh { color: #ff6347; }
+.rt.rotten { color: #9acd32; }
 .ptt { color: var(--text); }
 .ptt.good { color: #30d158; }
 .ptt.bad { color: #ff6961; }

@@ -2,7 +2,7 @@
 // 由 GitHub Actions 每天跑一次（.github/workflows/ratings.yml），也可在本機執行：
 //   OMDB_KEY=xxxx node scripts/ratings.mjs
 // - 片名、英文片名、IMDb 編號、上映日期：開眼電影網的電影頁（存起來，不用每天重抓）
-// - IMDb 評分：OMDb（需要 OMDB_KEY，免費金鑰；沒設定就跳過）。先用 IMDb 編號查，查不到改用英文片名＋年份
+// - IMDb 評分、爛番茄新鮮度：OMDb（需要 OMDB_KEY，免費金鑰；沒設定就跳過）。先用 IMDb 編號查，查不到改用英文片名＋年份
 // - PTT：movie 版搜尋片名主標題，只算標題有雷標籤的原文（不算 Re:），只算上映前 45 天之後的文章（避免算到前作）
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -65,8 +65,11 @@ async function imdbRating(info) {
   if (!j) return null;
   const v = parseFloat(j.imdbRating);
   const n = parseInt(String(j.imdbVotes || '').replace(/,/g, ''), 10);
-  if (!(v > 0)) return { id: j.imdbID };
-  return { id: j.imdbID, v, n: n || 0 };
+  // 爛番茄：OMDb 回應的 Ratings 裡附有影評新鮮度（Tomatometer），沒有觀眾分數
+  const rt = parseInt((j.Ratings || []).find(r => r.Source === 'Rotten Tomatoes')?.Value, 10);
+  const out = { id: j.imdbID, ...(rt >= 0 ? { rt } : {}) };
+  if (v > 0) Object.assign(out, { v, n: n || 0 });
+  return out;
 }
 
 /* ---------- PTT movie 版 ---------- */
@@ -182,7 +185,7 @@ async function main() {
       pttOk++;
     } catch (e) { out.ptt = old.ptt ?? null; pttFail++; fails.push(`PTT ${f.title}: ${e.message}`); }
     films[f.id] = out;
-    console.log(`${f.title}｜IMDb ${out.imdb?.v ?? '-'}｜PTT ${out.ptt ? `${out.ptt.pct ?? '-'}% (${out.ptt.n} 篇：好 ${out.ptt.pos}／普 ${out.ptt.neu}／負 ${out.ptt.neg}) [${out.ptt.q.join('、')}]` : '失敗'}`);
+    console.log(`${f.title}｜IMDb ${out.imdb?.v ?? '-'}｜爛番茄 ${out.imdb?.rt ?? '-'}｜PTT ${out.ptt ? `${out.ptt.pct ?? '-'}% (${out.ptt.n} 篇：好 ${out.ptt.pos}／普 ${out.ptt.neu}／負 ${out.ptt.neg}) [${out.ptt.q.join('、')}]` : '失敗'}`);
   }
   if (!OMDB_KEY) console.log('沒有設定 OMDB_KEY，略過 IMDb 評分');
   if (fails.length) console.log('失敗：\n' + fails.join('\n'));
