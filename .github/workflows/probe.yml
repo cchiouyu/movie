@@ -34,25 +34,6 @@ jobs:
           新光Gist https://api.github.com/gists/42f24f5c44b10f1ea31b5e77d6183908
           EOF
 
-      - name: 經台灣代抓服務抓威秀場次頁（看訂票連結格式）
-        env:
-          RELAY_URL: ${{ secrets.RELAY_URL }}
-          RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
-        run: |
-          node -e '
-            const fs = require("fs");
-            const relay = process.env.RELAY_URL.trim().replace(/\/$/, ""), token = process.env.RELAY_TOKEN.trim();
-            (async () => {
-              for (const [name, url] of [["vs-ticketing", "https://www.vscinemas.com.tw/vsTicketing/ticketing/booking.aspx"], ["vs-ticketing-home", "https://www.vscinemas.com.tw/vsTicketing/"], ["vs-home", "https://www.vscinemas.com.tw/"]]) {
-                const r = await fetch(relay + "/?url=" + encodeURIComponent(url), { headers: { "x-relay-token": token } });
-                const t = await r.text();
-                console.log(name, "HTTP", r.status, t.length);
-                fs.writeFileSync("probe/" + name + ".html", t);
-              }
-            })().catch(e => console.log("失敗", e.message));
-          '
-          ls -l probe
-
       - name: 把抓到的網頁存到 probe-results 分支
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
