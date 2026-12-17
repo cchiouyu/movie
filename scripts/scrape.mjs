@@ -223,7 +223,9 @@ async function main() {
   let prev = null;
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
 
-  const theaters = parseTheaters(await get(`/showtime/${AREA.id}/`));
+  // 不收的影城：全球影城是二輪戲院，早就上映過的片會被當成「即將上映」
+  const EXCLUDE = ['全球影城'];
+  const theaters = parseTheaters(await get(`/showtime/${AREA.id}/`)).filter(t => !EXCLUDE.some(n => normName(n) === normName(t.name)));
   if (!theaters.length) throw new Error('找不到任何影城，網頁格式可能改了');
   console.log(`影城 ${theaters.length} 間`);
 
