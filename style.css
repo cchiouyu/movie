@@ -435,3 +435,5 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .rc .v { font-size: 20px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .rc .sub { font-size: 10.5px; color: var(--sub); }
 .rc.na .v { color: #48484a; font-weight: 400; }
+.rc.link, .rate-card.link { display: block; color: inherit; text-decoration: none; border: 1px dashed #3a3a3c; }
+.rc.link .sub, .rate-card.link .s { color: var(--blue, #0a84ff); }

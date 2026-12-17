@@ -2,8 +2,8 @@ name: 更新評分（IMDb、PTT）
 
 on:
   schedule:
-    # 每天一次：台灣時間 05:41（UTC 21:41）
-    - cron: '41 21 * * *'
+    # 每 6 小時一次：台灣時間 05:41、11:41、17:41、23:41（新片的 IMDb 分數早點補上）
+    - cron: '41 3,9,15,21 * * *'
   workflow_dispatch:
 
 permissions:

@@ -54,6 +54,6 @@
 App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數繞過 GitHub Pages 快取），發現新版就換網址重新載入一次。
 
 ## 補充評分（找好評）
-`scripts/ratings.mjs` 由 `.github/workflows/ratings.yml` 每天跑一次，輸出 `data/ratings.json`：
+`scripts/ratings.mjs` 由 `.github/workflows/ratings.yml` 每 6 小時跑一次（PTT 每天只搜一次），輸出 `data/ratings.json`：
 - IMDb：開眼電影頁上的 IMDb 編號／英文片名 → OMDb API。需要在 repo 的 Settings → Secrets → Actions 加上 `OMDB_KEY`（免費金鑰：https://www.omdbapi.com/apikey.aspx），沒設定就只抓 PTT。
 - PTT：movie 版搜尋片名主標題，只算標題有雷標籤的原文心得（好雷／普好雷＝正面、普雷＝中性、普負雷／負雷／爛雷＝負面），只算上映前 45 天之後的文章，少於 5 篇 App 不顯示。

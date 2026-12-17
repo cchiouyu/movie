@@ -1,5 +1,5 @@
 // 補充評分：IMDb（OMDb API）＋ PTT movie 版好評度，輸出 data/ratings.json
-// 由 GitHub Actions 每天跑一次（.github/workflows/ratings.yml），也可在本機執行：
+// 由 GitHub Actions 每 6 小時跑一次（PTT 每天只搜一次）（.github/workflows/ratings.yml），也可在本機執行：
 //   OMDB_KEY=xxxx node scripts/ratings.mjs
 // - 片名、英文片名、IMDb 編號、上映日期：開眼電影網的電影頁（存起來，不用每天重抓）
 // - IMDb 評分、爛番茄新鮮度：OMDb（需要 OMDB_KEY，免費金鑰；沒設定就跳過）。先用 IMDb 編號查，查不到改用英文片名＋年份
@@ -204,7 +204,9 @@ async function main() {
     catch (e) { out.imdb = old.imdb ?? null; fails.push(`OMDb ${f.title}: ${e.message}`); }
     try {
       const start = out.info.release || f.since || new Date().toISOString().slice(0, 10);
-      out.ptt = await pttScore(f.title, start, meta[f.id]);
+      // 排程每 6 小時跑一次，PTT 只要每天搜一次就好（不要太常打擾 PTT）
+      if (old.ptt && old.title === f.title && Date.now() - (old.pttAt || 0) < 20 * 3600e3) { out.ptt = old.ptt; out.pttAt = old.pttAt; }
+      else { out.ptt = await pttScore(f.title, start, meta[f.id]); out.pttAt = Date.now(); }
       pttOk++;
     } catch (e) { out.ptt = old.ptt ?? null; pttFail++; fails.push(`PTT ${f.title}: ${e.message}`); }
     films[f.id] = out;
