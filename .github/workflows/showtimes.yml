@@ -38,4 +38,6 @@ jobs:
             exit 0
           fi
           git commit -m "更新台中場次"
-          git push
+          # 這段時間可能有別的更新推上來（評分、程式修改），先接上最新版再推，最多試 3 次
+          for i in 1 2 3; do git pull --rebase -q origin main && git push && exit 0; sleep 5; done
+          exit 1
