@@ -66,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.41.0';
+const APP_VERSION = '1.42.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -187,6 +187,7 @@ function extLinks(fid, title) {
   return {
     imdb: id ? `https://www.imdb.com/title/${id}/` : `https://www.imdb.com/find/?q=${encodeURIComponent(q)}`,
     rt: `https://www.rottentomatoes.com/search?search=${encodeURIComponent(q)}`,
+    mc: `https://www.metacritic.com/search/${encodeURIComponent(q)}/?category=2`,
   };
 }
 // 上映 3 天內（或還沒上映）的新片：IMDb 官方資料、OMDb 通常晚 1–2 天才有分數
@@ -209,14 +210,17 @@ function ratingsBoxHTML(d, stFilm) {
     Number.isFinite(x.imdb?.rt)
       ? ['爛番茄', `${ico('tomato', 'tomato')}${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']
       : ['爛番茄', '—', 'na', none],
+    Number.isFinite(x.imdb?.mc)
+      ? ['Metacritic', `${x.imdb.mc}`, mcClass(x.imdb.mc), '專業影評加權平均（滿分 100）']
+      : ['Metacritic', '—', 'na', none],
     x.ptt?.n >= PTT_MIN
       ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
       : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : none],
   ];
   const links = extLinks(stFilm?.id, stFilm ? stFilm.title : (d.original_title || d.title));
   const fresh = stFilm && isNewRelease(stFilm.id);
-  const linkOf = { IMDb: links.imdb, 爛番茄: links.rt };
-  const upd = XR.data && stFilm ? `<p class="hint">IMDb、爛番茄、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
+  const linkOf = { IMDb: links.imdb, 爛番茄: links.rt, Metacritic: links.mc };
+  const upd = XR.data && stFilm ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
       ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub}・點此到 ${k} 查看 ›</div></a>`
@@ -1244,6 +1248,7 @@ async function loadBoxOffice() {
   BO.failed = !BO.data;
   if (state.view === 'rating' && state.rateTab === 'box') render();
 }
+const mcClass = v => v >= 61 ? 'mc good' : v >= 40 ? 'mc mid' : 'mc bad';   // Metacritic 慣用的綠／黃／紅
 // 「下一場」獨立一格：點了開時刻表
 function nextCell(fid, nx, ths) {
   const [, m, d] = nx.d.split('-').map(Number);
@@ -1353,12 +1358,14 @@ function scoresOf(fid) {
   const imdb = x.imdb?.v && x.imdb.n >= MIN_VOTES ? x.imdb : null;
   const ptt = x.ptt?.n >= PTT_MIN ? x.ptt : null;
   const rt = Number.isFinite(x.imdb?.rt) ? x.imdb.rt : null;
-  return { tmdb, imdb, rt, ptt, score: imdb?.v ?? tmdb?.v ?? null };   // IMDb 為主（評分人數多），沒有才用 TMDB
+  const mc = Number.isFinite(x.imdb?.mc) ? x.imdb.mc : null;
+  return { tmdb, imdb, rt, mc, ptt, score: imdb?.v ?? tmdb?.v ?? null };   // IMDb 為主（評分人數多），沒有才用 TMDB
 }
 function scoreLine(sc) {
   return [
     sc.tmdb ? `<b class="score">★ ${sc.tmdb.v.toFixed(1)}</b> TMDB` : '',
     sc.imdb ? `<b class="score imdb">IMDb ${sc.imdb.v.toFixed(1)}</b>` : '',
+    sc.mc != null ? `<b class="${mcClass(sc.mc)}">Metacritic ${sc.mc}</b>` : '',
     sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">${ico('tomato', 'tomato')}${sc.rt}%</b>` : '',
     sc.ptt ? `<b class="ptt ${sc.ptt.pct >= 70 ? 'good' : sc.ptt.pct < 40 ? 'bad' : ''}">PTT 好評 ${sc.ptt.pct}%</b>（${sc.ptt.n} 篇）` : '',
   ].filter(Boolean).join(' · ');
@@ -1392,6 +1399,7 @@ function renderRatingList() {
     cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb', '', { url: l.imdb, fresh }),
     cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score'),
     cell('爛番茄', sc.rt != null && `${ico('tomato', 'tomato')}${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`, '', { url: l.rt, fresh }),
+    cell('Metacritic', sc.mc != null && `${sc.mc}`, mcClass(sc.mc), '', { url: l.mc, fresh }),
     cell('PTT 好評', sc.ptt && `${sc.ptt.pct}%`, `ptt ${sc.ptt?.pct >= 70 ? 'good' : sc.ptt?.pct < 40 ? 'bad' : ''}`, sc.ptt ? `${sc.ptt.n} 篇` : ''),
     ].join('');
   };
@@ -1418,8 +1426,8 @@ function renderRatingList() {
   return `${chips}${progress}
     ${shown.length ? `<div class="rate-list">${shown.map((x, i) => row(x, i)).join('')}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有符合的電影</div>')}
     ${state.minRating === 0 && unrated.length ? `<div class="section-label">沒有 TMDB／IMDb 評分</div><div class="rate-list">${unrated.map(x => row(x)).join('')}</div>` : ''}
-    <p class="hint">分數為 10 分制：以 IMDb 評分排序（評分人數多、比較準），還沒有 IMDb 分數的新片用 TMDB。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示。爛番茄是影評新鮮度（60% 以上為新鮮），不是觀眾分數；IMDb、爛番茄、PTT 每 6 小時更新一次，新片通常晚 1–2 天才有分數，空格可以點開該網站直接看${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
-    <p class="credit">電影資料來自 TMDB、IMDb 與爛番茄（OMDb）、PTT movie 版。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+    <p class="hint">分數為 10 分制：以 IMDb 評分排序（評分人數多、比較準），還沒有 IMDb 分數的新片用 TMDB。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示。爛番茄是影評新鮮度（60% 以上為新鮮），不是觀眾分數；Metacritic 是專業影評的加權平均（滿分 100，61 以上綠色）。IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次，新片通常晚 1–2 天才有分數，空格可以點開該網站直接看${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
+    <p class="credit">電影資料來自 TMDB、IMDb、爛番茄與 Metacritic（OMDb）、PTT movie 版。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }
 const fmtUpd = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${hhmm(d)}`; };
 
