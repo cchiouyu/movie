@@ -548,3 +548,51 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-row > .grow .next-pill { align-self: flex-start; }
 .next-pill.off { color: var(--sub); background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); box-shadow: none; cursor: inherit; }
 .next-pill.off span { color: #c8a868; }
+
+/* ===== 首頁：黑曜石暗黑影院風 Bento Grid（1-2-1-2-1）===== */
+body.at-home { background: #0B0D12; }
+body.at-home .topbar { background: #0B0D12; }
+body.at-home .topbar h1 { color: #F5F7FA; }
+.bento { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(96px, 1fr)) minmax(72px, .75fr); gap: 12px; margin-top: 6px; }
+.btile {
+  --glow: transparent;
+  position: relative; overflow: hidden; display: flex; text-align: left; font: inherit; color: #F5F7FA; cursor: pointer;
+  border-radius: 20px; padding: 16px;
+  background: radial-gradient(circle at 85% 90%, var(--glow), transparent 65%), linear-gradient(145deg, rgba(28,31,40,.85), rgba(16,18,24,.92));
+  border: 1px solid rgba(255,255,255,.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  transition: transform .15s ease, border-color .2s ease;
+}
+.btile:active { transform: scale(.98); border-color: rgba(255,255,255,.22); }
+.btile .gt { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; z-index: 1; }
+.btile .tt { font-size: clamp(17px, 2.4dvh, 20px); font-weight: 700; color: #F5F7FA; letter-spacing: .3px; }
+.btile .ts { font-size: 12px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btile .gi { width: 28px; height: 28px; flex: none; }
+.btile.half { flex-direction: column; justify-content: space-between; }
+.btile.wide { grid-column: span 2; align-items: center; }
+/* 有設計底圖的兩張：圖靠右，左側漸層確保文字清楚 */
+.btile.art { background-size: cover; background-position: right center; background-repeat: no-repeat; }
+.btile.art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,13,18,.85) 0%, rgba(11,13,18,.45) 40%, transparent 70%); }
+.b-film { background-image: url(assets/card-movie.webp); }
+.b-hall { background-image: url(assets/card-special.webp); }
+.b-film .gt, .b-hall .gt { max-width: 55%; }
+.hchips { display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; margin-top: 4px; -webkit-mask: linear-gradient(90deg, #000 85%, transparent); mask: linear-gradient(90deg, #000 85%, transparent); }
+.hchip { flex: none; white-space: nowrap; font-size: 11px; color: #D1D5DB; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 2px 9px; background: rgba(11,13,18,.45); }
+/* 右下角氛圍光＋圖示發光 */
+.b-time { --glow: rgba(59,130,246,.28); }   .b-time .gi { filter: drop-shadow(0 0 8px rgba(96,165,250,.6)); }
+.b-theater { --glow: rgba(20,184,166,.25); } .b-theater .gi { filter: drop-shadow(0 0 8px rgba(45,212,191,.55)); }
+.b-hot { --glow: rgba(249,115,22,.28); }    .b-hot .gi { filter: drop-shadow(0 0 8px rgba(251,146,60,.6)); }
+.b-rating { --glow: rgba(234,179,8,.22); }  .b-rating .gi { filter: drop-shadow(0 0 8px rgba(251,191,36,.55)); }
+.b-soon { --glow: rgba(99,102,241,.28); }   .b-soon .gi { filter: drop-shadow(0 0 8px rgba(129,140,248,.6)); width: 30px; height: 30px; }
+/* 即將上映：電影票根，左右半圓撕票缺口 */
+.btile.ticket { justify-content: space-between; padding: 0 28px;
+  -webkit-mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; }
+body.at-home main > .hint .linkbtn { color: #9CA3AF; text-decoration: underline; }
+@media (min-width: 600px) { .bento { max-width: 430px; width: 100%; margin-left: auto; margin-right: auto; } }
+body.at-home #btn-settings { color: #D1D5DB; }
+/* 小螢幕（舊款 iPhone SE）：卡片跟著可用高度縮，不被切掉 */
+.bento { grid-template-rows: repeat(4, minmax(0, 1fr)) minmax(0, .75fr); gap: clamp(8px, 1.4dvh, 12px); }
+.btile { padding: clamp(10px, 1.9dvh, 16px) 16px; }
+.btile .gi { width: clamp(22px, 3.3dvh, 28px); height: clamp(22px, 3.3dvh, 28px); }
+.btile .gt { gap: clamp(1px, .5dvh, 4px); }
