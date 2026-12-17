@@ -542,3 +542,9 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .rate-item .ri-body { padding: 10px; }
 .bo-poster { width: 28vw; max-width: 140px; aspect-ratio: auto; min-height: calc(min(28vw, 140px) * 1.35); border-radius: 0; align-self: stretch; padding: 8px; }
 .bo-row > .grow { padding: 10px 12px 12px; }
+/* v1.45.3：票房文字區上下分散排好；台中沒場次的片用灰色膠囊 */
+.bo-row > .grow { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.bo-row > .grow .bo-money, .bo-row > .grow .bo-bar, .bo-row > .grow .next-pill { margin-top: 0; }
+.bo-row > .grow .next-pill { align-self: flex-start; }
+.next-pill.off { color: var(--sub); background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); box-shadow: none; cursor: inherit; }
+.next-pill.off span { color: #c8a868; }
