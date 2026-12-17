@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.37.0';
+const APP_VERSION = '1.38.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1224,6 +1224,64 @@ async function loadExtraRatings() {
   XR.loading = false;
   if (state.view === 'rating') render();
 }
+// 全國票房（scripts/boxoffice.mjs 每天檢查官方開放資料，存成 data/boxoffice.json）
+const BO = { data: null, loading: false, at: 0 };
+async function loadBoxOffice() {
+  if (BO.loading || (BO.data && Date.now() - BO.at < 3600e3)) return;
+  BO.loading = true;
+  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'boxoffice.json'))) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      BO.data = await res.json(); BO.at = Date.now();
+      break;
+    } catch {}
+  }
+  BO.loading = false;
+  BO.failed = !BO.data;
+  if (state.view === 'rating' && state.rateTab === 'box') render();
+}
+const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString()} 萬` : `${n.toLocaleString()}`;
+function renderBoxOffice() {
+  loadBoxOffice();
+  if (!BO.data) return BO.loading || !BO.failed ? '<div class="spinner"></div>' : '<div class="empty">票房資料無法載入，請稍後再試</div>';
+  // 對應台中場次的片（片名忽略標點比對）
+  const byTitle = new Map();
+  if (ST.data) {
+    const up = upcoming();
+    for (const fid of new Set(up.map(s => s.f))) byTitle.set(normTitle(ST.data.filmById[fid].title), { fid, next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size });
+  }
+  const all = BO.data.films.map(f => ({ ...f, tc: byTitle.get(normTitle(f.name)) }));
+  const hasWeek = all.some(f => f.week != null);
+  const sorted = [...all].sort((a, b) => hasWeek ? (b.week ?? -1) - (a.week ?? -1) || b.total - a.total : b.total - a.total);
+  const scope = state.boScope || 'tc';
+  const list = (scope === 'tc' ? sorted.filter(f => f.tc) : sorted).slice(0, 50);
+  const chips = `<div class="chips">${[['tc', '台中上映中', sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', sorted.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
+  const [, em, ed] = BO.data.end.split('-').map(Number);
+  const row = (f, i) => {
+    const p = f.tc && RT.cache[f.tc.fid]?.p;
+    const [, rm, rd] = f.release.split('-').map(Number);
+    let stLine = '';
+    if (f.tc) {
+      const nx = f.tc.next, [, m, d] = nx.d.split('-').map(Number);
+      stLine = `<button class="st-line" data-action="open-st" data-film="${esc(f.tc.fid)}">🕒 台中 ${f.tc.ths} 間 · 下一場 ${nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`} ›</button>`;
+    }
+    return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : ''}>
+        <div class="bo-rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
+        <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
+        <div class="grow">
+          <div class="t">${esc(f.name)}</div>
+          <div class="s">${esc([f.country, `${rm}/${rd} 上映`, f.theaters ? `${f.theaters} 家戲院` : ''].filter(Boolean).join(' · '))}</div>
+          <div class="bo-money">${f.week != null ? `<span><small>本期</small> ${fmtMoney(f.week)}</span>` : ''}<span><small>累計</small> ${fmtMoney(f.total)}</span></div>
+          ${stLine}
+        </div>
+      </div>`;
+  };
+  return `${chips}
+    <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${hasWeek ? `，依本期（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '，依累計票房排序'}</p>
+    ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}
+    <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本期票房由兩次公布的累計票房相減算出。' : '下一次官方公布後，才會有「本期」票房並改依本期排序。'}片名自動比對台中場次，偶爾可能對不上。</p>`;
+}
 const MIN_VOTES = 10, PTT_MIN = 5;
 function scoresOf(fid) {
   const r = rateOf(fid), x = XR.data?.films?.[fid] || {};
@@ -1242,6 +1300,11 @@ function scoreLine(sc) {
   ].filter(Boolean).join(' · ');
 }
 function renderRatingView() {
+  const tabs = `<div class="seg">${[['rating', '⭐ 好評'], ['box', '💰 票房']].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
+  if (state.rateTab === 'box') return tabs + renderBoxOffice();
+  return tabs + renderRatingList();
+}
+function renderRatingList() {
   loadExtraRatings();
   if (!getKey() && !XR.data) return XR.loading ? '<div class="spinner"></div>' : noKeyHTML();
   const wait = needData();
@@ -1587,6 +1650,8 @@ document.addEventListener('click', e => {
   }
   else if (act === 'hall-cat') { if (state.hallCat !== a.dataset.cat) state.halls = []; state.hallCat = a.dataset.cat; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
+  else if (act === 'rate-tab') { state.rateTab = a.dataset.v; render(); }
+  else if (act === 'bo-scope') { state.boScope = a.dataset.v; render(); }
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'hot-all') { state.hotAll = true; render(); }
   else if (act === 'scroll-showtimes') {

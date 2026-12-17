@@ -1,0 +1,34 @@
+name: 更新全國票房
+
+on:
+  schedule:
+    # 每天檢查一次（台灣時間 14:17）；官方大約每週公布一次，沒有新的一期就不提交
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boxoffice
+  cancel-in-progress: false
+
+jobs:
+  boxoffice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 抓取全國票房（政府開放資料）
+        run: node scripts/boxoffice.mjs
+      - name: 有變動才提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/boxoffice.json
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "更新全國票房"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done
