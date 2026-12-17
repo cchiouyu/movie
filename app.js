@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.45.0';
+const APP_VERSION = '1.45.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1375,8 +1375,8 @@ function renderBoxOffice() {
     const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : '';
     const val = byWeek ? f.week || 0 : f.total;
     return `<div class="bo-row ${i < 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
-        <div class="bo-rank">${i < 3 ? medal(i + 1) : i + 1}</div>
-        <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
+        <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w342${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}
+          ${i < 3 ? medal(i + 1) : `<span class="rank">${i + 1}</span>`}</div>
         <div class="grow">
           <div class="t">${esc(f.name)}</div>
           <div class="s">${esc([f.country, `${rm}/${rd} 上映`, f.theaters ? `${f.theaters} 家戲院` : ''].filter(Boolean).join(' · '))}</div>

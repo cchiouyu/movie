@@ -526,3 +526,13 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .next-pill span { color: #4da3ff; font-weight: 600; }
 .next-pill:active { opacity: .7; }
 .bo-row > .grow { flex: 1; min-width: 0; }
+/* v1.45.1：海報恢復原本大小；票房海報跟好評一樣大，名次移到海報左上角 */
+.rate-item .poster { width: calc((100vw - 52px) / 3); }
+.rate-item.pcard { padding: 8px; gap: 10px; }
+.bo-row { align-items: flex-start; padding: 8px; gap: 10px; }
+.bo-poster { width: calc((100vw - 52px) / 3); max-width: 160px; height: auto; aspect-ratio: 2 / 3; border-radius: 8px; padding: 6px; }
+.bo-poster span:not(.rank) { font-size: 13px; line-height: 1.35; }
+.bo-poster > .medal { position: absolute; left: 3px; top: 3px; width: 40px; height: 48px; z-index: 2; }
+.bo-poster > .rank { position: absolute; left: 6px; top: 6px; min-width: 30px; height: 30px; padding: 0 5px; border-radius: 15px; display: grid; place-items: center;
+  background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.35); color: #fff; font-size: 16px; font-weight: 800; z-index: 2; }
+.bo-row .t { font-size: 16px; font-weight: 700; line-height: 1.3; }
