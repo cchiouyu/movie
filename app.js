@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.34.3';
+const APP_VERSION = '1.35.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1233,16 +1233,27 @@ function renderRatingView() {
   const unrated = films.filter(x => x.sc.score == null).sort((a, b) => (b.sc.ptt?.pct ?? -1) - (a.sc.ptt?.pct ?? -1));
   const levels = [0, 6, 7, 7.5, 8];
   const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `★ ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.sc.score >= l).length}</span></button>`).join('')}</div>`;
-  const row = x => {
+  // 每部片固定四格（TMDB、IMDb、爛番茄、PTT），沒有分數的格子顯示「—」，上下對齊比較好比
+  const cell = (k, v, cls, sub) => `<div class="rc ${v ? '' : 'na'}"><div class="k">${k}</div><div class="v ${v ? cls : ''}">${v || '—'}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+  const cells = sc => [
+    cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score'),
+    cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb'),
+    cell('爛番茄', sc.rt != null && `🍅 ${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`),
+    cell('PTT 好評', sc.ptt && `${sc.ptt.pct}%`, `ptt ${sc.ptt?.pct >= 70 ? 'good' : sc.ptt?.pct < 40 ? 'bad' : ''}`, sc.ptt ? `${sc.ptt.n} 篇` : ''),
+  ].join('');
+  const row = (x, i) => {
     const nx = x.next;
     const [, m, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
-    const line = scoreLine(x.sc);
-    return `<div class="row rate-row" data-action="open-st" data-film="${esc(x.f.id)}">
-        ${miniPoster(x.f.id)}
-        <div class="grow">
+    const p = RT.cache[x.f.id]?.p;
+    return `<div class="rate-item pcard" data-action="open-st" data-film="${esc(x.f.id)}">
+        <div class="poster">${p ? posterImg(p) : `<div class="noimg">${esc(x.f.title)}</div>`}
+          <span class="info-pill" data-action="film-info" data-film="${esc(x.f.id)}">介紹</span>
+          ${i != null ? `<span class="rank">${i + 1}</span>` : ''}
+        </div>
+        <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
-          <div class="s">${line || '評分資料不足'}</div>
+          <div class="rgrid">${cells(x.sc)}</div>
           <div class="s">台中 ${x.ths} 間 · 下一場 ${when}</div>
         </div>
       </div>`;
@@ -1250,8 +1261,8 @@ function renderRatingView() {
   const progress = RT.running ? `<p class="hint">正在比對 TMDB 評分… ${RT.done}/${RT.total}</p>`
     : RT.error ? `<p class="hint" style="color:var(--red)">${esc(errText(RT.error))}</p>` : '';
   return `${chips}${progress}
-    ${shown.length ? `<div class="list">${shown.map(row).join('')}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有符合的電影</div>')}
-    ${state.minRating === 0 && unrated.length ? `<div class="section-label">沒有 TMDB／IMDb 評分</div><div class="list">${unrated.map(row).join('')}</div>` : ''}
+    ${shown.length ? `<div class="rate-list">${shown.map((x, i) => row(x, i)).join('')}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有符合的電影</div>')}
+    ${state.minRating === 0 && unrated.length ? `<div class="section-label">沒有 TMDB／IMDb 評分</div><div class="rate-list">${unrated.map(x => row(x)).join('')}</div>` : ''}
     <p class="hint">分數為 10 分制：有 TMDB 評分用 TMDB 排序，沒有就用 IMDb。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示。🍅 爛番茄是影評新鮮度（60% 以上為新鮮），不是觀眾分數；IMDb、爛番茄、PTT 每天更新一次${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
     <p class="credit">電影資料來自 TMDB、IMDb 與爛番茄（OMDb）、PTT movie 版。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }

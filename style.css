@@ -419,3 +419,19 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .ptt { color: var(--text); }
 .ptt.good { color: #30d158; }
 .ptt.bad { color: #ff6961; }
+
+/* 找好評：大海報＋固定四格評分 */
+.rate-list { display: flex; flex-direction: column; gap: 14px; margin: 0 16px; }
+.rate-item.pcard { width: auto; flex-direction: row; gap: 12px; align-self: stretch; cursor: pointer; }
+.rate-item .poster { width: calc((100vw - 52px) / 3); max-width: 160px; flex: none; }
+.rate-item .rank { position: absolute; left: 5px; top: 5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px;
+  background: rgba(0,0,0,.72); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.ri-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ri-body .t { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.ri-body .s { font-size: 12px; color: var(--sub); }
+.rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rc { background: var(--card); border-radius: 10px; padding: 6px 8px; min-width: 0; }
+.rc .k { font-size: 11px; color: var(--sub); }
+.rc .v { font-size: 20px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.rc .sub { font-size: 10.5px; color: var(--sub); }
+.rc.na .v { color: #48484a; font-weight: 400; }
