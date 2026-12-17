@@ -536,3 +536,9 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-poster > .rank { position: absolute; left: 6px; top: 6px; min-width: 30px; height: 30px; padding: 0 5px; border-radius: 15px; display: grid; place-items: center;
   background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.35); color: #fff; font-size: 16px; font-weight: 800; z-index: 2; }
 .bo-row .t { font-size: 16px; font-weight: 700; line-height: 1.3; }
+/* v1.45.2：海報貼齊卡片左側、跟卡片一樣高（不再留白），好評海報加寬 */
+.rate-item.pcard, .bo-row { padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
+.rate-item .poster { width: 38vw; max-width: 180px; aspect-ratio: auto; min-height: calc(min(38vw, 180px) * 1.45); border-radius: 0; align-self: stretch; }
+.rate-item .ri-body { padding: 10px; }
+.bo-poster { width: 28vw; max-width: 140px; aspect-ratio: auto; min-height: calc(min(28vw, 140px) * 1.35); border-radius: 0; align-self: stretch; padding: 8px; }
+.bo-row > .grow { padding: 10px 12px 12px; }
