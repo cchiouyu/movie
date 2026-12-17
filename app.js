@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.44.3';
+const APP_VERSION = '1.45.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1315,6 +1315,25 @@ async function runBoPosters() {
   BOP.running = false;
   if (state.view === 'rating' && state.rateTab === 'box') render();
 }
+// 前三名：金銀銅獎牌（帶緞帶）
+const METALS = { 1: ['#fff4c2', '#f0c24b', '#a8760c', '#6b4a05'], 2: ['#ffffff', '#cfd3da', '#7f8590', '#474b52'], 3: ['#ffe0c2', '#d48c50', '#8c4c1e', '#5a2e0e'] };
+function medal(n) {
+  const [hi, mid, lo, ink] = METALS[n];
+  return `<svg class="medal" viewBox="0 0 40 48" aria-label="第 ${n} 名">
+    <defs><radialGradient id="mg${n}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${hi}"/><stop offset=".5" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></radialGradient>
+      <linearGradient id="mr${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lo}"/><stop offset="1" stop-color="${mid}"/></linearGradient></defs>
+    <path d="M13 25 L6 45 L11 42 L15 47 L20 31 Z M27 25 L34 45 L29 42 L25 47 L20 31 Z" fill="url(#mr${n})"/>
+    <circle cx="20" cy="18" r="15" fill="url(#mg${n})"/>
+    <circle cx="20" cy="18" r="11.5" fill="none" stroke="${hi}" stroke-opacity=".7" stroke-width="1"/>
+    <text x="20" y="23.5" text-anchor="middle" font-size="15" font-weight="800" fill="${ink}" font-family="-apple-system, sans-serif">${n}</text>
+  </svg>`;
+}
+// 票房榜：下一場膠囊（點了開時刻表）
+function nextPill(fid, nx, ths) {
+  const [, m, d] = nx.d.split('-').map(Number);
+  const day = nx.d === today() ? '今天' : `${m}/${d}`;
+  return `<button class="next-pill" data-action="open-st" data-film="${esc(fid)}">下一場 <b>${day} ${nx.time}</b> <span>台中 ${ths} 間</span> ›</button>`;
+}
 function nextCell(fid, nx, ths, compact = false) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
@@ -1347,24 +1366,29 @@ function renderBoxOffice() {
   const list = (scope === 'tc' ? sorted.filter(f => f.tc) : scope === 'all' ? [...all].sort((a, b) => b.total - a.total) : weekList).slice(0, 50);
   const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', '台中上映中', sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', all.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
   const [, em, ed] = BO.data.end.split('-').map(Number);
+  // 橫向票房量條：跟這個列表第一名比
+  const byWeek = scope !== 'all' && hasWeek;
+  const top = Math.max(1, ...list.map(f => byWeek ? f.week || 0 : f.total));
   const row = (f, i) => {
     const p = boPosterOf(f);
     const [, rm, rd] = f.release.split('-').map(Number);
-    const stLine = f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths) : '';
-    return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
-        <div class="bo-rank ${i < 3 ? `m${i + 1}` : ''}">${i + 1}</div>
+    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : '';
+    const val = byWeek ? f.week || 0 : f.total;
+    return `<div class="bo-row ${i < 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
+        <div class="bo-rank">${i < 3 ? medal(i + 1) : i + 1}</div>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
         <div class="grow">
           <div class="t">${esc(f.name)}</div>
           <div class="s">${esc([f.country, `${rm}/${rd} 上映`, f.theaters ? `${f.theaters} 家戲院` : ''].filter(Boolean).join(' · '))}</div>
           <div class="bo-money">${f.week != null ? `<span><small>本週</small> ${fmtMoney(f.week)}</span>` : ''}<span><small>累計</small> ${fmtMoney(f.total)}</span></div>
+          <div class="bo-bar"><i style="width:${Math.max(2, Math.round(val / top * 100))}%"></i></div>
           ${stLine}
         </div>
       </div>`;
   };
   return `${chips}
     <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${scope === 'all' ? '，近半年上映的片依累計票房排序' : scope === 'week' && !hasWeek ? '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序' : hasWeek ? `，依本週（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '，依累計票房排序'}</p>
-    ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
+    ${list.length ? `<div class="bo-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
     <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
 }
 /* ----- 找好評：歷史經典（scripts/classics.mjs 約兩週用 IMDb 官方資料算前 250 名，存成 data/classics.json）----- */
@@ -1460,9 +1484,9 @@ function renderClassics() {
     const img = z?.p ? posterImg(z.p) : `<div class="noimg">${esc(name)}</div>${f.poster ? `<img loading="lazy" src="${esc(f.poster)}" alt="" style="position:relative" onerror="this.remove()">` : ''}`;
     const meta = [f.y, (f.c || []).join('、'), f.min ? `${f.min} 分鐘` : '', f.g.slice(0, 2).join('・')].filter(Boolean).join(' · ');
     const rk = f.rank;
-    return `<div class="rate-item pcard" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="cl-info" data-id="${esc(f.id)}"`}>
+    return `<div class="rate-item pcard ${rk <= 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="cl-info" data-id="${esc(f.id)}"`}>
         <div class="poster">${img}
-          <span class="rank ${rk <= 3 ? `m${rk}` : ''}">${rk}</span>
+          ${rk <= 3 ? medal(rk) : `<span class="rank">${rk}</span>`}
         </div>
         <div class="ri-body">
           <div class="t">${esc(name)}</div>
@@ -1541,10 +1565,10 @@ function renderRatingList() {
     const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
     const p = RT.cache[x.f.id]?.p;
     // 點海報、片名、評分 → 電影介紹；點最下面那行 → 時刻表
-    return `<div class="rate-item pcard" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
+    return `<div class="rate-item pcard ${i != null && i < 3 ? 'top' : ''}" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
         <div class="poster">${p ? posterImg(p) : `<div class="noimg">${esc(x.f.title)}</div>`}
           <span class="info-pill" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">介紹</span>
-          ${i != null ? `<span class="rank ${i < 3 ? `m${i + 1}` : ''}">${i + 1}</span>` : ''}
+          ${i != null ? (i < 3 ? medal(i + 1) : `<span class="rank">${i + 1}</span>`) : ''}
         </div>
         <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>

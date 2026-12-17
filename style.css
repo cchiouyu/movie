@@ -492,3 +492,37 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-rank { width: 34px; height: 30px; border-radius: 15px; flex: none; font-size: 17px; font-weight: 800; padding-top: 0; display: grid; place-items: center; margin-top: 2px; }
 .bo-rank.m1, .bo-rank.m2, .bo-rank.m3 { width: 34px; height: 34px; border-radius: 17px; font-size: 18px; border: 1.5px solid; }
 .rc .v.year { color: var(--text); }
+
+/* ===== 找好評美編：卡片光影、獎牌、票房量條、下一場膠囊 ===== */
+.rate-item.pcard, .bo-row {
+  padding: 10px; border-radius: 16px;
+  background: linear-gradient(155deg, rgba(255,250,240,.075), rgba(255,250,240,.02) 55%, rgba(255,250,240,.035)), #111113;
+  border: 1px solid rgba(255,238,210,.13);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+.rate-item.pcard.top, .bo-row.top {
+  border-color: rgba(255,214,150,.34);
+  background: radial-gradient(90% 70% at 100% 0%, rgba(255,200,120,.10), transparent 70%), linear-gradient(155deg, rgba(255,250,240,.08), rgba(255,250,240,.02) 55%), #121110;
+  box-shadow: inset 0 1px 0 rgba(255,240,210,.12), 0 0 26px -8px rgba(240,175,80,.38), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+.rate-item .poster { width: calc((100vw - 76px) / 3); }
+.rate-item .rc, .rate-item .next-cell.compact { background-color: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.06); }
+.rate-item .next-cell.compact { background-color: rgba(10,132,255,.14); border-color: rgba(10,132,255,.45); }
+.rate-item .rc.na.link { border-style: dashed; }
+/* 獎牌 */
+.medal { display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.65)) drop-shadow(0 0 6px rgba(255,214,140,.3)); }
+.rate-item .poster > .medal { position: absolute; left: 3px; top: 3px; width: 40px; height: 48px; z-index: 2; }
+.bo-rank { width: 34px; height: auto; min-height: 30px; flex: none; background: none !important; border: 0 !important; box-shadow: none !important; color: var(--sub); }
+.bo-rank .medal { width: 34px; height: 41px; }
+/* 票房：每列一張卡 */
+.bo-list { display: flex; flex-direction: column; gap: 10px; }
+.bo-row { align-items: center; }
+.bo-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bo-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #b8862e, #f2c766 70%, #ffe3a0); box-shadow: 0 0 8px rgba(242,199,102,.55); }
+.bo-row:not(.top) .bo-bar i { background: linear-gradient(90deg, #7a6440, #c8a868); box-shadow: none; }
+.next-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px;
+  color: #8fc4ff; background: rgba(10,132,255,.15); border: 1px solid rgba(10,132,255,.5); box-shadow: 0 0 12px -4px rgba(10,132,255,.6); white-space: nowrap; }
+.next-pill b { color: #fff; font-weight: 700; }
+.next-pill span { color: #4da3ff; font-weight: 600; }
+.next-pill:active { opacity: .7; }
+.bo-row > .grow { flex: 1; min-width: 0; }
