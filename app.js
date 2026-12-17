@@ -66,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.42.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1250,67 +1250,18 @@ async function loadBoxOffice() {
 }
 const mcClass = v => v >= 61 ? 'mc good' : v >= 40 ? 'mc mid' : 'mc bad';   // Metacritic 慣用的綠／黃／紅
 // 「下一場」獨立一格：點了開時刻表
-function nextCell(fid, nx, ths) {
+function nextCell(fid, nx, ths, compact = false) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
+  // compact：放在評分格子旁邊（找好評），日期移到小字，時間大字
+  if (compact) return `<button class="next-cell compact" data-action="open-st" data-film="${esc(fid)}">
+      <span class="nc-main"><span class="k">下一場・${day}</span><span class="v">${nx.time}</span><span class="k">台中 ${ths} 間 ›</span></span>
+    </button>`;
   return `<button class="next-cell" data-action="open-st" data-film="${esc(fid)}">
       ${ico('clock', 'nc-ico')}
       <span class="nc-main"><span class="k">下一場・台中 ${ths} 間</span><span class="v">${day} ${nx.time}</span></span>
       ${ico('right', 'nc-arrow')}
     </button>`;
-}
-// 票房榜上台中沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
-const BOP = { cache: null, queue: [], pending: new Set(), running: false };
-function boPosterOf(f) {
-  if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
-  BOP.cache ||= load(LS.boPoster, {});
-  const k = `${f.name}|${f.release}`;
-  const c = BOP.cache[k];
-  if (c && typeof c === 'object') return c.p;   // 舊版只存海報字串：重查一次，順便拿到 TMDB 編號
-  if (getKey() && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
-  return '';
-}
-async function boSearch(f) {
-  const q = f.name.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?)$/, '').trim() || f.name;
-  const y = +f.release.slice(0, 4);
-  const rs = (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' })).results || [];
-  const n = normTitle(q);
-  const near = r => r.release_date && Math.abs(+r.release_date.slice(0, 4) - y) <= 1;
-  const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
-  return { p: r?.poster_path || '', id: r?.id || 0 };
-}
-// 台中沒在演的片：點了也開電影介紹（用 TMDB 編號）
-async function openBoInfo(k) {
-  BOP.cache ||= load(LS.boPoster, {});
-  const f = BO.data?.films.find(x => `${x.name}|${x.release}` === k);
-  if (!f) return;
-  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
-  let c = BOP.cache[k];
-  if (!c?.id) {
-    toast('查詢中…');
-    try { c = BOP.cache[k] = await boSearch(f); save(LS.boPoster, BOP.cache); }
-    catch (e) { toast(errText(e)); return; }
-  }
-  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
-  openDetail(c.id);
-}
-async function runBoPosters() {
-  if (BOP.running || !BOP.queue.length) return;
-  BOP.running = true;
-  let lastPaint = 0;
-  while (BOP.queue.length) {
-    const { k, f } = BOP.queue.shift();
-    try {
-      BOP.cache[k] = await boSearch(f);
-    } catch (e) {
-      if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) { BOP.queue.length = 0; BOP.pending.clear(); break; }
-      BOP.cache[k] = { p: '', id: 0 };
-    }
-    if (state.view === 'rating' && state.rateTab === 'box' && Date.now() - lastPaint > 500) { lastPaint = Date.now(); save(LS.boPoster, BOP.cache); render(); }
-  }
-  save(LS.boPoster, BOP.cache);
-  BOP.running = false;
-  if (state.view === 'rating' && state.rateTab === 'box') render();
 }
 const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString()} 萬` : `${n.toLocaleString()}`;
 function renderBoxOffice() {
@@ -1416,8 +1367,7 @@ function renderRatingList() {
         </div>
         <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
-          <div class="rgrid">${cells(x.sc, x.f)}</div>
-          ${nextCell(x.f.id, x.next, x.ths)}
+          <div class="rgrid">${cells(x.sc, x.f)}${nextCell(x.f.id, x.next, x.ths, true)}</div>
         </div>
       </div>`;
   };
