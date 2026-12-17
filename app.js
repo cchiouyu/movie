@@ -66,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.42.1';
+const APP_VERSION = '1.42.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -195,9 +195,10 @@ function isNewRelease(fid) {
   const r = XR.data?.films?.[fid]?.info?.release || ST.data?.filmById[fid]?.since;
   return !!r && (Date.parse(today()) - Date.parse(r)) <= 3 * 86400e3;
 }
+// 評分人數：12345 → 1.2 萬
+const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
 function ratingsBoxHTML(d, stFilm) {
   const x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
-  const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
   // 四種評分都列出來；沒有分數的顯示「—」和原因
   const none = !stFilm ? '台中上映後才會查' : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
   const cards = [
@@ -223,7 +224,7 @@ function ratingsBoxHTML(d, stFilm) {
   const upd = XR.data && stFilm ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
-      ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub}・點此到 ${k} 查看 ›</div></a>`
+      ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub} ›</div></a>`
       : `<div class="rate-card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${sub}</div></div>`).join('')}</div>${upd}`;
 }
 function detailHTML(d) {
@@ -1342,13 +1343,13 @@ function renderRatingList() {
   const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `★ ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.sc.score >= l).length}</span></button>`).join('')}</div>`;
   // 每部片固定四格（TMDB、IMDb、爛番茄、PTT），沒有分數的格子顯示「—」，上下對齊比較好比
   const cell = (k, v, cls, sub, link) => !v && link
-    ? `<a class="rc na link" data-action="ext" href="${esc(link.url)}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v">—</div><div class="sub">${link.fresh ? '新片，1–2 天內補上' : `到 ${k} 查看`} ›</div></a>`
+    ? `<a class="rc na link" data-action="ext" href="${esc(link.url)}" target="_blank" rel="noopener"><div class="k">${k}<span class="arr">›</span></div><div class="v">—</div>${link.fresh ? '<div class="sub">新片</div>' : ''}</a>`
     : `<div class="rc ${v ? '' : 'na'}"><div class="k">${k}</div><div class="v ${v ? cls : ''}">${v || '—'}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
   const cells = (sc, f) => {
     const l = extLinks(f.id, f.title), fresh = isNewRelease(f.id);
     return [
-    cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb', '', { url: l.imdb, fresh }),
-    cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score'),
+    cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb', sc.imdb ? `${num(sc.imdb.n)} 人` : '', { url: l.imdb, fresh }),
+    cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score', sc.tmdb ? `${num(sc.tmdb.n)} 人` : ''),
     cell('爛番茄', sc.rt != null && `${ico('tomato', 'tomato')}${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`, '', { url: l.rt, fresh }),
     cell('Metacritic', sc.mc != null && `${sc.mc}`, mcClass(sc.mc), '', { url: l.mc, fresh }),
     cell('PTT 好評', sc.ptt && `${sc.ptt.pct}%`, `ptt ${sc.ptt?.pct >= 70 ? 'good' : sc.ptt?.pct < 40 ? 'bad' : ''}`, sc.ptt ? `${sc.ptt.n} 篇` : ''),

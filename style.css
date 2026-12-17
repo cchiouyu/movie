@@ -480,3 +480,4 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .next-cell.compact { margin-top: 0; padding: 6px 8px; align-items: stretch; }
 .next-cell.compact .v { font-size: 20px; }
 .next-cell.compact .k { font-size: 10.5px; }
+.rc .k .arr { float: right; color: var(--blue, #0a84ff); font-weight: 700; }
