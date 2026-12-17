@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.44.1';
+const APP_VERSION = '1.44.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -199,9 +199,17 @@ function isNewRelease(fid) {
 // 評分人數：12345 → 1.2 萬
 const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
 function ratingsBoxHTML(d, stFilm) {
-  const x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
+  let x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
+  // 不是從台中場次點進來的（經典榜、票房榜）：用 IMDb 編號找經典榜或評分資料裡的同一部片
+  let src = stFilm ? 'st' : '';
+  if (!stFilm && d.imdb_id) {
+    const c = CL.data?.films.find(f => f.id === d.imdb_id);
+    const xf = !c && XR.data?.films && Object.values(XR.data.films).find(f => f.imdb?.id === d.imdb_id);
+    if (c) { x = { imdb: { id: c.id, v: c.v, n: c.n, ...(c.tom != null ? { rt: c.tom } : {}), ...(c.mc != null ? { mc: c.mc } : {}) } }; src = 'cl'; }
+    else if (xf) { x = xf; src = 'xr'; }
+  }
   // 四種評分都列出來；沒有分數的顯示「—」和原因
-  const none = !stFilm ? '台中上映後才會查' : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
+  const none = !src ? '台中上映後才會查' : src === 'cl' ? '尚無評分' : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
   const cards = [
     x.imdb?.v
       ? ['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]
@@ -217,12 +225,14 @@ function ratingsBoxHTML(d, stFilm) {
       : ['Metacritic', '—', 'na', none],
     x.ptt?.n >= PTT_MIN
       ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
-      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : none],
+      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : src === 'cl' ? '只查台中上映中的片' : none],
   ];
   const links = extLinks(stFilm?.id, stFilm ? stFilm.title : (d.original_title || d.title));
   const fresh = stFilm && isNewRelease(stFilm.id);
+  if (!stFilm && d.imdb_id) links.imdb = `https://www.imdb.com/title/${d.imdb_id}/`;
   const linkOf = { IMDb: links.imdb, 爛番茄: links.rt, Metacritic: links.mc };
-  const upd = XR.data && stFilm ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
+  const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB 為即時資料。</p>`
+    : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
       ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub} ›</div></a>`
