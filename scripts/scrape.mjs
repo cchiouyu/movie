@@ -9,6 +9,9 @@ import { OFFICIAL } from './sources.mjs';
 const BASE = 'https://www.atmovies.com.tw';
 const AREA = { id: 'a04', name: '台中' };
 const OUT = new URL('../data/taichung.json', import.meta.url);
+const RATINGS = new URL('../data/ratings.json', import.meta.url);
+// 片名以外的英文片名（秀泰的 nameAlternative），用來合併不同來源的同一部片
+const EN_TITLE = new Map();
 const UA = 'Mozilla/5.0 (personal showtime viewer; low frequency)';
 const DELAY_MS = 800;
 
@@ -142,6 +145,7 @@ function showtimesShows(boot, corpId, theaterId, films) {
       if (!films.has(fid)) {
         films.set(fid, { id: fid, title: prog.name, runtime: prog.duration ? Math.round(prog.duration / 60) : null, rating: ST_RATING[prog.rating] || null });
       }
+      if (prog.nameAlternative) EN_TITLE.set(fid, prog.nameAlternative);
       byTitle.set(normTitle(prog.name), fid);
     }
     const room = venues[e.venueId]?.room || null;
@@ -330,6 +334,31 @@ async function main() {
 
   // 版本標籤整理：開眼會把好幾個標籤黏在一起（「DolbyVisionAtmos｜INFINITY　VISION」「LUXE-3D」）
   for (const s of shows) s.v = normVersions(s.v);
+
+  // 同一部片在不同來源片名不同（開眼「復仇者聯盟5」、秀泰「復仇者聯盟：末日崛起」）：
+  // 用英文片名合併。開眼的英文片名來自評分排程存下的開眼資料（data/ratings.json）。
+  // 留開眼的編號（評分資料用得到），片名用官網的（大家比較常用）
+  {
+    let info = {};
+    try { info = JSON.parse(await readFile(RATINGS, 'utf8')).films || {}; } catch {}
+    const groups = new Map();
+    for (const f of films.values()) {
+      const en = EN_TITLE.get(f.id) || info[f.id]?.info?.en;
+      const k = en && normTitle(en);
+      if (k && k.length >= 4) (groups.get(k) || groups.set(k, []).get(k)).push(f);
+    }
+    const remap = new Map();
+    for (const fs of groups.values()) {
+      if (fs.length < 2) continue;
+      const target = fs.find(f => !/^(st|o)/.test(f.id)) || fs[0];
+      const official = fs.find(f => f !== target && /^(st|o)/.test(f.id));
+      for (const f of fs) if (f !== target) remap.set(f.id, target.id);
+      console.log(`合併同一部片：${fs.map(f => f.title).join('＝')}`);
+      if (official) target.title = official.title;
+      for (const f of fs) if (f !== target) { target.runtime ||= f.runtime; target.rating ||= f.rating; }
+    }
+    for (const s of shows) if (remap.has(s.f)) s.f = remap.get(s.f);
+  }
 
   // 去除重複、排序
   const key = s => `${s.d}|${s.t}|${s.f}|${s.time}|${s.v.join('/')}|${s.r || ''}`;
