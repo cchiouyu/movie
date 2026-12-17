@@ -66,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.40.0';
+const APP_VERSION = '1.40.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1260,9 +1260,34 @@ function boPosterOf(f) {
   if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
   BOP.cache ||= load(LS.boPoster, {});
   const k = `${f.name}|${f.release}`;
-  if (k in BOP.cache) return BOP.cache[k];
+  const c = BOP.cache[k];
+  if (c && typeof c === 'object') return c.p;   // 舊版只存海報字串：重查一次，順便拿到 TMDB 編號
   if (getKey() && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
   return '';
+}
+async function boSearch(f) {
+  const q = f.name.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?)$/, '').trim() || f.name;
+  const y = +f.release.slice(0, 4);
+  const rs = (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' })).results || [];
+  const n = normTitle(q);
+  const near = r => r.release_date && Math.abs(+r.release_date.slice(0, 4) - y) <= 1;
+  const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
+  return { p: r?.poster_path || '', id: r?.id || 0 };
+}
+// 台中沒在演的片：點了也開電影介紹（用 TMDB 編號）
+async function openBoInfo(k) {
+  BOP.cache ||= load(LS.boPoster, {});
+  const f = BO.data?.films.find(x => `${x.name}|${x.release}` === k);
+  if (!f) return;
+  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
+  let c = BOP.cache[k];
+  if (!c?.id) {
+    toast('查詢中…');
+    try { c = BOP.cache[k] = await boSearch(f); save(LS.boPoster, BOP.cache); }
+    catch (e) { toast(errText(e)); return; }
+  }
+  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
+  openDetail(c.id);
 }
 async function runBoPosters() {
   if (BOP.running || !BOP.queue.length) return;
@@ -1271,16 +1296,10 @@ async function runBoPosters() {
   while (BOP.queue.length) {
     const { k, f } = BOP.queue.shift();
     try {
-      const q = f.name.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?)$/, '').trim() || f.name;
-      const y = +f.release.slice(0, 4);
-      const rs = (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' })).results || [];
-      const n = normTitle(q);
-      const near = r => r.release_date && Math.abs(+r.release_date.slice(0, 4) - y) <= 1;
-      const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
-      BOP.cache[k] = r?.poster_path || '';
+      BOP.cache[k] = await boSearch(f);
     } catch (e) {
       if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) { BOP.queue.length = 0; BOP.pending.clear(); break; }
-      BOP.cache[k] = '';
+      BOP.cache[k] = { p: '', id: 0 };
     }
     if (state.view === 'rating' && state.rateTab === 'box' && Date.now() - lastPaint > 500) { lastPaint = Date.now(); save(LS.boPoster, BOP.cache); render(); }
   }
@@ -1311,7 +1330,7 @@ function renderBoxOffice() {
     const p = boPosterOf(f);
     const [, rm, rd] = f.release.split('-').map(Number);
     const stLine = f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths) : '';
-    return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : ''}>
+    return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
         <div class="bo-rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
         <div class="grow">
@@ -1697,6 +1716,7 @@ document.addEventListener('click', e => {
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
   else if (act === 'rate-tab') { state.rateTab = a.dataset.v; render(); }
   else if (act === 'bo-scope') { state.boScope = a.dataset.v; render(); }
+  else if (act === 'bo-info') openBoInfo(a.dataset.k);
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'hot-all') { state.hotAll = true; render(); }
   else if (act === 'scroll-showtimes') {
