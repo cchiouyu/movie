@@ -437,3 +437,4 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .rc.na .v { color: #48484a; font-weight: 400; }
 .rc.link, .rate-card.link { display: block; color: inherit; text-decoration: none; border: 1px dashed #3a3a3c; }
 .rc.link .sub, .rate-card.link .s { color: var(--blue, #0a84ff); }
+.ri-body .st-line { align-self: flex-start; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--blue, #0a84ff); text-align: left; cursor: pointer; }

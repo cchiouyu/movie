@@ -63,7 +63,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.36.1';
+const APP_VERSION = '1.37.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -135,17 +135,19 @@ async function openDetail(id, push = true) {
 }
 
 // 第八區：電影介紹（台中場次的片 → 用 TMDB 比對到的那部片開介紹頁）
-async function openFilmInfo(fid) {
+// fallbackSt：開不出介紹（沒有金鑰、TMDB 找不到）時改開這部片的時刻表，不要點了沒反應
+async function openFilmInfo(fid, fallbackSt = false) {
   const f = ST.data?.filmById[fid];
   if (!f) return;
-  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
+  const fail = msg => { toast(fallbackSt ? `${msg}，改開時刻表` : msg); if (fallbackSt) openShowtimes(fid, true, {}); };
+  if (!getKey()) { fail('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
   let c = RT.cache[fid];
   if (!c?.id) {
     toast('查詢中…');
     try { c = await tmdbMatch(f); RT.cache[fid] = c; save(LS.rate, RT.cache); }
-    catch (e) { toast(errText(e)); return; }
+    catch (e) { fail(errText(e)); return; }
   }
-  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
+  if (!c?.id) { fail('TMDB 找不到這部片的介紹'); return; }
   openDetail(c.id);
 }
 
@@ -1271,15 +1273,16 @@ function renderRatingView() {
     const [, m, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
     const p = RT.cache[x.f.id]?.p;
-    return `<div class="rate-item pcard" data-action="open-st" data-film="${esc(x.f.id)}">
+    // 點海報、片名、評分 → 電影介紹；點最下面那行 → 時刻表
+    return `<div class="rate-item pcard" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
         <div class="poster">${p ? posterImg(p) : `<div class="noimg">${esc(x.f.title)}</div>`}
-          <span class="info-pill" data-action="film-info" data-film="${esc(x.f.id)}">介紹</span>
+          <span class="info-pill" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">介紹</span>
           ${i != null ? `<span class="rank">${i + 1}</span>` : ''}
         </div>
         <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
           <div class="rgrid">${cells(x.sc, x.f)}</div>
-          <div class="s">台中 ${x.ths} 間 · 下一場 ${when}</div>
+          <button class="st-line" data-action="open-st" data-film="${esc(x.f.id)}">🕒 台中 ${x.ths} 間 · 下一場 ${when} ›</button>
         </div>
       </div>`;
   };
@@ -1568,7 +1571,7 @@ document.addEventListener('click', e => {
   else if (act === 'close-settings') closeSettings();
   else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
-  else if (act === 'film-info') openFilmInfo(a.dataset.film);
+  else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
   else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
   else if (act === 'date') { ST.date = a.dataset.date; render(); }
