@@ -1,5 +1,5 @@
 // 歷史經典榜：IMDb 官方資料集（個人非商業用途免費）算出前 250 名電影，輸出 data/classics.json
-// 由 GitHub Actions 每週跑一次（.github/workflows/classics.yml），也可在本機執行：
+// 由 GitHub Actions 約兩週跑一次（每月 1、15 號）（.github/workflows/classics.yml），也可在本機執行：
 //   OMDB_KEY=xxxx node scripts/classics.mjs
 // - title.ratings.tsv.gz：分數、評分人數；title.basics.tsv.gz：片名、年份、類型、片長（約 200 MB，用串流讀，不整個載入）
 // - 排名用加權分數（跟 IMDb Top 250 同樣的做法）：人數少的片往平均拉，避免少數人灌高分

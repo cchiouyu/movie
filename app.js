@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.44.0';
+const APP_VERSION = '1.44.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1357,7 +1357,7 @@ function renderBoxOffice() {
     ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
     <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
 }
-/* ----- 找好評：歷史經典（scripts/classics.mjs 每週用 IMDb 官方資料算前 250 名，存成 data/classics.json）----- */
+/* ----- 找好評：歷史經典（scripts/classics.mjs 約兩週用 IMDb 官方資料算前 250 名，存成 data/classics.json）----- */
 const CL = { data: null, loading: false, at: 0, failed: false };
 async function loadClassics() {
   if (CL.loading || (CL.data && Date.now() - CL.at < 6 * 3600e3)) return;
@@ -1469,7 +1469,7 @@ function renderClassics() {
   const busy = CLZ.running && CLZ.queue.length ? `<p class="hint">正在查中文片名與海報… 剩 ${CLZ.queue.length} 部</p>` : '';
   return `${chips}${busy}
     ${list.length ? `<div class="rate-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runClassicInfo), '')}
-    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。每週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}台中有在重映的會顯示下一場。</p>
+    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。約兩週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}台中有在重映的會顯示下一場。</p>
     <p class="credit">評分資料來自 IMDb 官方資料集（個人非商業用途）、爛番茄與 Metacritic（OMDb）；中文片名與海報來自 TMDB。</p>`;
 }
 const MIN_VOTES = 10, PTT_MIN = 5;
