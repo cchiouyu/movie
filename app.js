@@ -66,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.42.2';
+const APP_VERSION = '1.43.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -734,7 +734,7 @@ function renderHome() {
     theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
-    rating: getKey() ? '依 TMDB 評分排序' : '需要 TMDB 金鑰',
+    rating: 'IMDb 評分排行・全國票房',
     hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
@@ -1251,6 +1251,59 @@ async function loadBoxOffice() {
 }
 const mcClass = v => v >= 61 ? 'mc good' : v >= 40 ? 'mc mid' : 'mc bad';   // Metacritic 慣用的綠／黃／紅
 // 「下一場」獨立一格：點了開時刻表
+// 票房榜上台中沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
+const BOP = { cache: null, queue: [], pending: new Set(), running: false };
+function boPosterOf(f) {
+  if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
+  BOP.cache ||= load(LS.boPoster, {});
+  const k = `${f.name}|${f.release}`;
+  const c = BOP.cache[k];
+  if (c && typeof c === 'object') return c.p;   // 舊版只存海報字串：重查一次，順便拿到 TMDB 編號
+  if (getKey() && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
+  return '';
+}
+async function boSearch(f) {
+  const q = f.name.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?)$/, '').trim() || f.name;
+  const y = +f.release.slice(0, 4);
+  const rs = (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' })).results || [];
+  const n = normTitle(q);
+  const near = r => r.release_date && Math.abs(+r.release_date.slice(0, 4) - y) <= 1;
+  const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
+  return { p: r?.poster_path || '', id: r?.id || 0 };
+}
+// 台中沒在演的片：點了也開電影介紹（用 TMDB 編號）
+async function openBoInfo(k) {
+  BOP.cache ||= load(LS.boPoster, {});
+  const f = BO.data?.films.find(x => `${x.name}|${x.release}` === k);
+  if (!f) return;
+  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
+  let c = BOP.cache[k];
+  if (!c?.id) {
+    toast('查詢中…');
+    try { c = BOP.cache[k] = await boSearch(f); save(LS.boPoster, BOP.cache); }
+    catch (e) { toast(errText(e)); return; }
+  }
+  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
+  openDetail(c.id);
+}
+async function runBoPosters() {
+  if (BOP.running || !BOP.queue.length) return;
+  BOP.running = true;
+  let lastPaint = 0;
+  while (BOP.queue.length) {
+    const { k, f } = BOP.queue.shift();
+    try {
+      BOP.cache[k] = await boSearch(f);
+    } catch (e) {
+      if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) { BOP.queue.length = 0; BOP.pending.clear(); break; }
+      BOP.cache[k] = { p: '', id: 0 };
+    }
+    if (state.view === 'rating' && state.rateTab === 'box' && Date.now() - lastPaint > 500) { lastPaint = Date.now(); save(LS.boPoster, BOP.cache); render(); }
+  }
+  save(LS.boPoster, BOP.cache);
+  BOP.running = false;
+  if (state.view === 'rating' && state.rateTab === 'box') render();
+}
 function nextCell(fid, nx, ths, compact = false) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
@@ -1288,7 +1341,7 @@ function renderBoxOffice() {
     const [, rm, rd] = f.release.split('-').map(Number);
     const stLine = f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths) : '';
     return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
-        <div class="bo-rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
+        <div class="bo-rank ${i < 3 ? `m${i + 1}` : ''}">${i + 1}</div>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
         <div class="grow">
           <div class="t">${esc(f.name)}</div>
@@ -1364,7 +1417,7 @@ function renderRatingList() {
     return `<div class="rate-item pcard" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
         <div class="poster">${p ? posterImg(p) : `<div class="noimg">${esc(x.f.title)}</div>`}
           <span class="info-pill" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">介紹</span>
-          ${i != null ? `<span class="rank">${i + 1}</span>` : ''}
+          ${i != null ? `<span class="rank ${i < 3 ? `m${i + 1}` : ''}">${i + 1}</span>` : ''}
         </div>
         <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>

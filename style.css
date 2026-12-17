@@ -481,3 +481,13 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .next-cell.compact .v { font-size: 20px; }
 .next-cell.compact .k { font-size: 10.5px; }
 .rc .k .arr { float: right; color: var(--blue, #0a84ff); font-weight: 700; }
+
+/* 名次：前三名金銀銅 */
+.rate-item .rank { left: 6px; top: 6px; min-width: 30px; height: 30px; border-radius: 15px; font-size: 16px; font-weight: 800;
+  background: rgba(0,0,0,.78); border: 1.5px solid rgba(255,255,255,.35); }
+.rate-item .rank.m1, .bo-rank.m1 { background: linear-gradient(145deg, #ffe680, #d4a017); color: #3a2a00; border-color: #fff3b0; box-shadow: 0 2px 8px rgba(212,160,23,.6); }
+.rate-item .rank.m2, .bo-rank.m2 { background: linear-gradient(145deg, #f2f2f7, #a1a1aa); color: #2c2c2e; border-color: #fff; box-shadow: 0 2px 8px rgba(200,200,210,.45); }
+.rate-item .rank.m3, .bo-rank.m3 { background: linear-gradient(145deg, #f0b27a, #a0522d); color: #2e1606; border-color: #ffd5b0; box-shadow: 0 2px 8px rgba(160,82,45,.55); }
+.rate-item .rank.m1, .rate-item .rank.m2, .rate-item .rank.m3 { min-width: 36px; height: 36px; border-radius: 18px; font-size: 19px; }
+.bo-rank { width: 34px; height: 30px; border-radius: 15px; flex: none; font-size: 17px; font-weight: 800; padding-top: 0; display: grid; place-items: center; margin-top: 2px; }
+.bo-rank.m1, .bo-rank.m2, .bo-rank.m3 { width: 34px; height: 34px; border-radius: 17px; font-size: 18px; border: 1.5px solid; }
