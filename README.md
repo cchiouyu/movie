@@ -56,6 +56,8 @@ App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數�
 ## 補充評分（找好評）
 `scripts/boxoffice.mjs` 由 `.github/workflows/boxoffice.yml` 每天檢查國家影視聽中心的全國票房開放資料（官方約每週公布），輸出 `data/boxoffice.json`；每期票房由兩次公布的累計相減。
 
+`scripts/classics.mjs` 由 `.github/workflows/classics.yml` 每週一次讀 IMDb 官方資料集（title.ratings、title.basics，串流讀取），用加權分數算出前 250 名電影，OMDb 補爛番茄、Metacritic、國家、海報（存 60 天），輸出 `data/classics.json`。中文片名與 TMDB 海報由前端用 IMDb 編號查 TMDB 後存在手機裡。
+
 `scripts/ratings.mjs` 由 `.github/workflows/ratings.yml` 每 6 小時跑一次（PTT 一天搜兩次），輸出 `data/ratings.json`：
 - IMDb：開眼電影頁上的 IMDb 編號／英文片名 → OMDb API。需要在 repo 的 Settings → Secrets → Actions 加上 `OMDB_KEY`（免費金鑰：https://www.omdbapi.com/apikey.aspx），沒設定就只抓 PTT。
 - PTT：movie 版搜尋片名主標題，只算標題有雷標籤的原文心得（好雷／普好雷＝正面、普雷＝中性、普負雷／負雷／爛雷＝負面），只算上映前 45 天之後的文章，少於 5 篇 App 不顯示。

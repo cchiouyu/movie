@@ -7,6 +7,7 @@ const LS = {
   key: 'movie.tmdbKey',
   rate: 'movie.tmdbMatch', // 台中場次的電影 → TMDB 評分（快取）
   boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
+  classic: 'movie.classic',   // 歷史經典 IMDb 編號 → TMDB 中文片名、海報（快取）
 };
 
 // 首頁五大區
@@ -66,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.43.1';
+const APP_VERSION = '1.44.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -734,7 +735,7 @@ function renderHome() {
     theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
-    rating: 'IMDb 評分排行・全國票房',
+    rating: 'IMDb 評分・票房・歷史經典',
     hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
@@ -1356,6 +1357,121 @@ function renderBoxOffice() {
     ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
     <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
 }
+/* ----- 找好評：歷史經典（scripts/classics.mjs 每週用 IMDb 官方資料算前 250 名，存成 data/classics.json）----- */
+const CL = { data: null, loading: false, at: 0, failed: false };
+async function loadClassics() {
+  if (CL.loading || (CL.data && Date.now() - CL.at < 6 * 3600e3)) return;
+  CL.loading = true;
+  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'classics.json'))) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 3600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      CL.data = await res.json(); CL.at = Date.now();
+      break;
+    } catch {}
+  }
+  CL.loading = false;
+  CL.failed = !CL.data;
+  if (state.view === 'rating' && state.rateTab === 'classic') render();
+}
+// 中文片名、TMDB 海報與編號：用 IMDb 編號到 TMDB 查一次，存在手機裡
+const CLZ = { cache: null, queue: [], pending: new Set(), running: false };
+function clInfoOf(f) {
+  CLZ.cache ||= load(LS.classic, {});
+  const c = CLZ.cache[f.id];
+  if (c) return c;
+  if (getKey() && !CLZ.pending.has(f.id)) { CLZ.pending.add(f.id); CLZ.queue.push(f.id); }
+  return null;
+}
+async function clFind(tt) {
+  const j = await tmdb(`/find/${tt}`, { external_source: 'imdb_id' });
+  const r = j.movie_results?.[0];
+  return { t: r?.title || '', p: r?.poster_path || '', id: r?.id || 0 };
+}
+async function runClassicInfo() {
+  if (CLZ.running || !CLZ.queue.length) return;
+  CLZ.running = true;
+  let lastPaint = 0, stop = false;
+  const worker = async () => {
+    while (CLZ.queue.length && !stop) {
+      const tt = CLZ.queue.shift();
+      try { CLZ.cache[tt] = await clFind(tt); }
+      catch (e) {
+        if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) { stop = true; CLZ.queue.length = 0; CLZ.pending.clear(); break; }
+        CLZ.cache[tt] = { t: '', p: '', id: 0 };
+      }
+      if (state.view === 'rating' && state.rateTab === 'classic' && Date.now() - lastPaint > 800) { lastPaint = Date.now(); save(LS.classic, CLZ.cache); render(); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  save(LS.classic, CLZ.cache);
+  CLZ.running = false;
+  if (state.view === 'rating' && state.rateTab === 'classic') render();
+}
+async function openClassic(tt) {
+  const f = CL.data?.films.find(x => x.id === tt);
+  if (!f) return;
+  CLZ.cache ||= load(LS.classic, {});
+  let c = CLZ.cache[tt];
+  if (!getKey()) { window.open(`https://www.imdb.com/title/${tt}/`, '_blank', 'noopener'); return; }
+  if (!c?.id) {
+    toast('查詢中…');
+    try { c = CLZ.cache[tt] = await clFind(tt); save(LS.classic, CLZ.cache); }
+    catch (e) { toast(errText(e)); return; }
+  }
+  if (!c?.id) { window.open(`https://www.imdb.com/title/${tt}/`, '_blank', 'noopener'); return; }
+  openDetail(c.id);
+}
+const CL_DECADES = [['all', '全部'], ['2020', '2020 年代'], ['2010', '2010 年代'], ['2000', '2000 年代'], ['1990', '1990 年代'], ['old', '更早']];
+function renderClassics() {
+  loadClassics();
+  if (!CL.data) return CL.loading || !CL.failed ? '<div class="spinner"></div>' : '<div class="empty">經典榜還沒準備好，請稍後再試</div>';
+  // 台中正在上映的經典片（重映）：用 IMDb 編號對到台中場次
+  const tc = new Map();
+  if (ST.data && XR.data?.films) {
+    const up = upcoming();
+    for (const fid of new Set(up.map(s => s.f))) {
+      const tt = XR.data.films[fid]?.imdb?.id;
+      if (tt) tc.set(tt, { fid, next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size });
+    }
+  }
+  const all = CL.data.films.map((f, i) => ({ ...f, rank: i + 1, tc: tc.get(f.id) }));
+  const dec = state.clDecade || 'all';
+  const inDec = (f, d) => d === 'all' || (d === 'old' ? f.y < 1990 : f.y >= +d && f.y < +d + 10);
+  const list = all.filter(f => inDec(f, dec));
+  const chips = `<div class="chips">${CL_DECADES.map(([v, t]) => `<button class="chip ${v === dec ? 'on' : ''}" data-action="cl-dec" data-v="${v}">${t} <span class="n">${all.filter(f => inDec(f, v)).length}</span></button>`).join('')}</div>`;
+  const cell = (k, v, cls, sub, url) => !v && url
+    ? `<a class="rc na link" data-action="ext" href="${esc(url)}" target="_blank" rel="noopener"><div class="k">${k}<span class="arr">›</span></div><div class="v">—</div></a>`
+    : `<div class="rc ${v ? '' : 'na'}"><div class="k">${k}</div><div class="v ${v ? cls : ''}">${v || '—'}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+  const row = (f, i) => {
+    const z = clInfoOf(f);
+    const name = z?.t || f.en;
+    const q = encodeURIComponent(f.en);
+    const img = z?.p ? posterImg(z.p) : `<div class="noimg">${esc(name)}</div>${f.poster ? `<img loading="lazy" src="${esc(f.poster)}" alt="" style="position:relative" onerror="this.remove()">` : ''}`;
+    const meta = [f.y, (f.c || []).join('、'), f.min ? `${f.min} 分鐘` : '', f.g.slice(0, 2).join('・')].filter(Boolean).join(' · ');
+    const rk = f.rank;
+    return `<div class="rate-item pcard" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="cl-info" data-id="${esc(f.id)}"`}>
+        <div class="poster">${img}
+          <span class="rank ${rk <= 3 ? `m${rk}` : ''}">${rk}</span>
+        </div>
+        <div class="ri-body">
+          <div class="t">${esc(name)}</div>
+          <div class="s">${z?.t && z.t !== f.en ? `${esc(f.en)}<br>` : ''}${esc(meta)}</div>
+          <div class="rgrid">
+            ${cell('IMDb', f.v.toFixed(1), 'score imdb', `${num(f.n)} 人`)}
+            ${cell('爛番茄', f.tom != null && `${ico('tomato', 'tomato')}${f.tom}%`, `rt ${f.tom >= 60 ? 'fresh' : 'rotten'}`, '', `https://www.rottentomatoes.com/search?search=${q}`)}
+            ${cell('Metacritic', f.mc != null && `${f.mc}`, mcClass(f.mc), '', `https://www.metacritic.com/search/${q}/?category=2`)}
+            ${f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths, true) : cell('上映年份', String(f.y), 'year', f.y ? `${new Date().getFullYear() - f.y} 年前` : '')}
+          </div>
+        </div>
+      </div>`;
+  };
+  const busy = CLZ.running && CLZ.queue.length ? `<p class="hint">正在查中文片名與海報… 剩 ${CLZ.queue.length} 部</p>` : '';
+  return `${chips}${busy}
+    ${list.length ? `<div class="rate-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runClassicInfo), '')}
+    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。每週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}台中有在重映的會顯示下一場。</p>
+    <p class="credit">評分資料來自 IMDb 官方資料集（個人非商業用途）、爛番茄與 Metacritic（OMDb）；中文片名與海報來自 TMDB。</p>`;
+}
 const MIN_VOTES = 10, PTT_MIN = 5;
 function scoresOf(fid) {
   const r = rateOf(fid), x = XR.data?.films?.[fid] || {};
@@ -1376,8 +1492,9 @@ function scoreLine(sc) {
   ].filter(Boolean).join(' · ');
 }
 function renderRatingView() {
-  const tabs = `<div class="seg">${[['rating', `${ico('star')} 好評`], ['box', `${ico('chart')} 票房`]].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg">${[['rating', `${ico('star')} 好評`], ['box', `${ico('chart')} 票房`], ['classic', `${ico('film')} 經典`]].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
   if (state.rateTab === 'box') return tabs + renderBoxOffice();
+  if (state.rateTab === 'classic') return tabs + renderClassics();
   return tabs + renderRatingList();
 }
 function renderRatingList() {
@@ -1729,6 +1846,8 @@ document.addEventListener('click', e => {
   else if (act === 'rate-tab') { state.rateTab = a.dataset.v; render(); }
   else if (act === 'bo-scope') { state.boScope = a.dataset.v; render(); }
   else if (act === 'bo-info') openBoInfo(a.dataset.k);
+  else if (act === 'cl-dec') { state.clDecade = a.dataset.v; render(); window.scrollTo(0, 0); }
+  else if (act === 'cl-info') openClassic(a.dataset.id);
   else if (act === 'hot-by') { state.hotBy = a.dataset.v; render(); }
   else if (act === 'hot-all') { state.hotAll = true; render(); }
   else if (act === 'scroll-showtimes') {

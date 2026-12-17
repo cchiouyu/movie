@@ -491,3 +491,4 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .rate-item .rank.m1, .rate-item .rank.m2, .rate-item .rank.m3 { min-width: 36px; height: 36px; border-radius: 18px; font-size: 19px; }
 .bo-rank { width: 34px; height: 30px; border-radius: 15px; flex: none; font-size: 17px; font-weight: 800; padding-top: 0; display: grid; place-items: center; margin-top: 2px; }
 .bo-rank.m1, .bo-rank.m2, .bo-rank.m3 { width: 34px; height: 34px; border-radius: 17px; font-size: 18px; border: 1.5px solid; }
+.rc .v.year { color: var(--text); }
