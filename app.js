@@ -9,15 +9,17 @@ const LS = {
 };
 
 // 首頁五大區
+// 線條圖示（index.html 裡的 SVG 圖示組）
+const ico = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const VIEWS = {
   home: { title: '台中電影' },
-  film: { title: '找電影', icon: '🎬', img: 'movie' },
-  time: { title: '找時段', icon: '🕒', img: 'time' },
-  theater: { title: '找影城', icon: '🏢', img: 'cinema' },
-  hall: { title: '找特殊廳', icon: '✨', img: 'special' },
-  rating: { title: '找好評', icon: '⭐', img: 'rating' },
-  hot: { title: '找熱門', icon: '🔥', img: 'hot' },
-  soon: { title: '找即將上映', icon: '📅', img: 'upcoming' },
+  film: { title: '找電影', img: 'movie' },
+  time: { title: '找時段', img: 'time' },
+  theater: { title: '找影城', img: 'cinema' },
+  hall: { title: '找特殊廳', img: 'special' },
+  rating: { title: '找好評', img: 'rating' },
+  hot: { title: '找熱門', img: 'hot' },
+  soon: { title: '找即將上映', img: 'upcoming' },
 };
 
 const state = {
@@ -63,7 +65,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.38.0';
+const APP_VERSION = '1.39.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -99,7 +101,7 @@ function errText(e) {
 
 function noKeyHTML() {
   return `<div class="notice">
-    <h2>🎬 開始使用</h2>
+    <h2>${ico('film')} 開始使用</h2>
     <p>電影資料來自 TMDB（The Movie Database）。請先到 TMDB 免費註冊並申請 API 金鑰，然後貼到設定裡。金鑰只會存在這支手機上。</p>
     <button class="btn" data-action="open-settings">前往設定</button>
   </div>`;
@@ -204,7 +206,7 @@ function ratingsBoxHTML(d, stFilm) {
       ? ['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]
       : ['IMDb', '—', 'na', none],
     Number.isFinite(x.imdb?.rt)
-      ? ['爛番茄', `🍅 ${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']
+      ? ['爛番茄', `${ico('tomato', 'tomato')}${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']
       : ['爛番茄', '—', 'na', none],
     x.ptt?.n >= PTT_MIN
       ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
@@ -248,7 +250,7 @@ function detailHTML(d) {
     ? `<div class="row"><div class="grow"><div class="t">台中場次</div><div class="s">${ST.loading ? '場次資料載入中…' : '場次資料無法載入'}</div></div></div>`
     : stFilm
       ? `<button class="row st-link" data-action="open-st" data-film="${esc(stFilm.id)}">
-          <div class="grow"><div class="t">🕒 台中全部場次</div><div class="s">${stCount ? `接下來還有 ${stCount} 場，依時間排列` : '今天的場次都已開演'}</div></div><span>›</span></button>`
+          <div class="grow"><div class="t">${ico('clock')} 台中全部場次</div><div class="s">${stCount ? `接下來還有 ${stCount} 場，依時間排列` : '今天的場次都已開演'}</div></div><span>›</span></button>`
       : `<div class="row"><div class="grow"><div class="t" style="color:var(--sub)">台中場次</div><div class="s">目前台中沒有這部片的場次</div></div></div>`;
 
   const meta = [
@@ -271,10 +273,10 @@ function detailHTML(d) {
       </div>
       ${d.genres?.length ? `<div class="genres">${d.genres.map(g => `<span>${esc(g.name)}</span>`).join('')}</div>` : ''}
       <div class="actions">
-        <a class="btn" href="#showtimes" data-action="scroll-showtimes">🎟 台中場次</a>
-        <a class="btn secondary" href="${trailerUrl}" target="_blank" rel="noopener">▶ ${trailer ? '官方預告片' : '搜尋中文預告'}</a>
-        <a class="btn secondary" href="https://www.threads.com/search?q=${encodeURIComponent(`${d.title} 心得`)}&serp_type=default" target="_blank" rel="noopener">💬 Threads 心得</a>
-        <a class="btn secondary" href="https://www.ptt.cc/bbs/movie/search?q=${encodeURIComponent(d.title.split(/[：:]/)[0].trim() || d.title)}" target="_blank" rel="noopener">📝 PTT 心得</a>
+        <a class="btn" href="#showtimes" data-action="scroll-showtimes">${ico('ticket')} 台中場次</a>
+        <a class="btn secondary" href="${trailerUrl}" target="_blank" rel="noopener">${ico('play')} ${trailer ? '官方預告片' : '搜尋中文預告'}</a>
+        <a class="btn secondary" href="https://www.threads.com/search?q=${encodeURIComponent(`${d.title} 心得`)}&serp_type=default" target="_blank" rel="noopener">${ico('chat')} Threads 心得</a>
+        <a class="btn secondary" href="https://www.ptt.cc/bbs/movie/search?q=${encodeURIComponent(d.title.split(/[：:]/)[0].trim() || d.title)}" target="_blank" rel="noopener">${ico('note')} PTT 心得</a>
       </div>
 
       ${ratingsBoxHTML(d, stFilm)}
@@ -293,7 +295,7 @@ function detailHTML(d) {
       })()}
 
       ${cast.length ? `<div class="h2">演員</div><div class="cast">${cast.map(c => `<div class="p">
-          <div class="ph" style="${c.profile_path ? `background-image:url('${IMG}w185${esc(c.profile_path)}')` : ''}">${c.profile_path ? '' : '👤'}</div>
+          <div class="ph" style="${c.profile_path ? `background-image:url('${IMG}w185${esc(c.profile_path)}')` : ''}">${c.profile_path ? '' : ico('user')}</div>
           <div class="n">${esc(c.name)}</div><div class="r">${esc(c.character || '')}</div></div>`).join('')}</div>` : ''}
 
       <div class="h2" id="showtimes">查場次</div>
@@ -1241,6 +1243,16 @@ async function loadBoxOffice() {
   BO.failed = !BO.data;
   if (state.view === 'rating' && state.rateTab === 'box') render();
 }
+// 「下一場」獨立一格：點了開時刻表
+function nextCell(fid, nx, ths) {
+  const [, m, d] = nx.d.split('-').map(Number);
+  const day = nx.d === today() ? '今天' : `${m}/${d}`;
+  return `<button class="next-cell" data-action="open-st" data-film="${esc(fid)}">
+      ${ico('clock', 'nc-ico')}
+      <span class="nc-main"><span class="k">下一場・台中 ${ths} 間</span><span class="v">${day} ${nx.time}</span></span>
+      ${ico('right', 'nc-arrow')}
+    </button>`;
+}
 const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString()} 萬` : `${n.toLocaleString()}`;
 function renderBoxOffice() {
   loadBoxOffice();
@@ -1261,11 +1273,7 @@ function renderBoxOffice() {
   const row = (f, i) => {
     const p = f.tc && RT.cache[f.tc.fid]?.p;
     const [, rm, rd] = f.release.split('-').map(Number);
-    let stLine = '';
-    if (f.tc) {
-      const nx = f.tc.next, [, m, d] = nx.d.split('-').map(Number);
-      stLine = `<button class="st-line" data-action="open-st" data-film="${esc(f.tc.fid)}">🕒 台中 ${f.tc.ths} 間 · 下一場 ${nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`} ›</button>`;
-    }
+    const stLine = f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths) : '';
     return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : ''}>
         <div class="bo-rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w154${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}</div>
@@ -1295,12 +1303,12 @@ function scoreLine(sc) {
   return [
     sc.tmdb ? `<b class="score">★ ${sc.tmdb.v.toFixed(1)}</b> TMDB` : '',
     sc.imdb ? `<b class="score imdb">IMDb ${sc.imdb.v.toFixed(1)}</b>` : '',
-    sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">🍅 ${sc.rt}%</b>` : '',
+    sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">${ico('tomato', 'tomato')}${sc.rt}%</b>` : '',
     sc.ptt ? `<b class="ptt ${sc.ptt.pct >= 70 ? 'good' : sc.ptt.pct < 40 ? 'bad' : ''}">PTT 好評 ${sc.ptt.pct}%</b>（${sc.ptt.n} 篇）` : '',
   ].filter(Boolean).join(' · ');
 }
 function renderRatingView() {
-  const tabs = `<div class="seg">${[['rating', '⭐ 好評'], ['box', '💰 票房']].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg">${[['rating', `${ico('star')} 好評`], ['box', `${ico('chart')} 票房`]].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
   if (state.rateTab === 'box') return tabs + renderBoxOffice();
   return tabs + renderRatingList();
 }
@@ -1327,7 +1335,7 @@ function renderRatingList() {
     return [
     cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score'),
     cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb', '', { url: l.imdb, fresh }),
-    cell('爛番茄', sc.rt != null && `🍅 ${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`, '', { url: l.rt, fresh }),
+    cell('爛番茄', sc.rt != null && `${ico('tomato', 'tomato')}${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`, '', { url: l.rt, fresh }),
     cell('PTT 好評', sc.ptt && `${sc.ptt.pct}%`, `ptt ${sc.ptt?.pct >= 70 ? 'good' : sc.ptt?.pct < 40 ? 'bad' : ''}`, sc.ptt ? `${sc.ptt.n} 篇` : ''),
     ].join('');
   };
@@ -1345,7 +1353,7 @@ function renderRatingList() {
         <div class="ri-body">
           <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
           <div class="rgrid">${cells(x.sc, x.f)}</div>
-          <button class="st-line" data-action="open-st" data-film="${esc(x.f.id)}">🕒 台中 ${x.ths} 間 · 下一場 ${when} ›</button>
+          ${nextCell(x.f.id, x.next, x.ths)}
         </div>
       </div>`;
   };
@@ -1354,7 +1362,7 @@ function renderRatingList() {
   return `${chips}${progress}
     ${shown.length ? `<div class="rate-list">${shown.map((x, i) => row(x, i)).join('')}</div>` : (RT.running ? '<div class="spinner"></div>' : '<div class="empty">沒有符合的電影</div>')}
     ${state.minRating === 0 && unrated.length ? `<div class="section-label">沒有 TMDB／IMDb 評分</div><div class="rate-list">${unrated.map(x => row(x)).join('')}</div>` : ''}
-    <p class="hint">分數為 10 分制：有 TMDB 評分用 TMDB 排序，沒有就用 IMDb。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示。🍅 爛番茄是影評新鮮度（60% 以上為新鮮），不是觀眾分數；IMDb、爛番茄、PTT 每 6 小時更新一次，新片通常晚 1–2 天才有分數，空格可以點開該網站直接看${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
+    <p class="hint">分數為 10 分制：有 TMDB 評分用 TMDB 排序，沒有就用 IMDb。PTT 好評度是 movie 版標題有「好雷／普雷／負雷」等標籤的心得文中，好雷（含普好雷）的比例，少於 ${PTT_MIN} 篇不顯示。爛番茄是影評新鮮度（60% 以上為新鮮），不是觀眾分數；IMDb、爛番茄、PTT 每 6 小時更新一次，新片通常晚 1–2 天才有分數，空格可以點開該網站直接看${XR.data ? `（${fmtUpd(XR.data.updated)}）` : ''}。片名自動比對，偶爾可能對錯片。</p>
     <p class="credit">電影資料來自 TMDB、IMDb 與爛番茄（OMDb）、PTT movie 版。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }
 const fmtUpd = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${hhmm(d)}`; };
@@ -1476,7 +1484,7 @@ async function saveKey(value) {
   status.textContent = '測試中…';
   try {
     await tmdb('/configuration');
-    status.innerHTML = '<span style="color:var(--green)">✓ 金鑰可以使用</span>';
+    status.innerHTML = `<span style="color:var(--green)">${ico('check')} 金鑰可以使用</span>`;
     render();
   } catch (e) {
     status.innerHTML = `<span style="color:var(--red)">${esc(errText(e))}</span>`;
@@ -1568,7 +1576,7 @@ async function renderShareBox() {
       </div>
       <p class="hint">
         <b>已經把 App 加到主畫面的手機：</b>主畫面 App 和 Safari 的資料是分開的，請複製「設定碼」，在那支手機的 App 裡打開設定 →「從其他手機匯入」貼上。<br>
-        ⚠️ 內含你的 TMDB 金鑰，只傳給自己或信任的人。
+        ${ico('alert')} 內含你的 TMDB 金鑰，只傳給自己或信任的人。
       </p>`}
     </div>`;
   if (!empty && link.length <= QR_MAX) {

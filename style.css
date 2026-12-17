@@ -455,3 +455,21 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-money { display: flex; gap: 14px; margin-top: 4px; font-size: 16px; font-weight: 700; color: var(--text); }
 .bo-money small { font-size: 11px; font-weight: 400; color: var(--sub); margin-right: 2px; }
 .bo-row .st-line { background: none; border: 0; padding: 4px 0 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--blue, #0a84ff); cursor: pointer; text-align: left; }
+
+/* 線條圖示 */
+.ico { width: 1.15em; height: 1.15em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; display: inline-block; vertical-align: -0.2em; }
+.ico.tomato { stroke: none; width: .95em; height: .95em; margin-right: 3px; vertical-align: -0.08em; }
+.btn .ico { margin-right: 2px; }
+.seg button .ico { width: 1.05em; height: 1.05em; margin-right: 3px; }
+.cast .ph .ico { width: 34px; height: 34px; color: var(--sub); }
+.notice h2 .ico { width: 1em; height: 1em; }
+/* 下一場：獨立一格，點了開時刻表 */
+.next-cell { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 2px; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  background: rgba(10,132,255,.14); border: 1px solid rgba(10,132,255,.45); color: var(--text); font: inherit; text-align: left; }
+.next-cell .nc-ico { width: 22px; height: 22px; color: #0a84ff; }
+.next-cell .nc-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.next-cell .k { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-cell .v { font-size: 19px; font-weight: 700; color: #4da3ff; line-height: 1.2; white-space: nowrap; }
+.next-cell .nc-sub { font-size: 11px; color: var(--sub); text-align: right; line-height: 1.35; }
+.next-cell .nc-arrow { width: 16px; height: 16px; color: var(--sub); }
+.next-cell:active { opacity: .7; }
