@@ -65,7 +65,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.39.0';
+const APP_VERSION = '1.39.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1266,9 +1266,11 @@ function renderBoxOffice() {
   const all = BO.data.films.map(f => ({ ...f, tc: byTitle.get(normTitle(f.name)) }));
   const hasWeek = all.some(f => f.week != null);
   const sorted = [...all].sort((a, b) => hasWeek ? (b.week ?? -1) - (a.week ?? -1) || b.total - a.total : b.total - a.total);
-  const scope = state.boScope || 'tc';
-  const list = (scope === 'tc' ? sorted.filter(f => f.tc) : sorted).slice(0, 50);
-  const chips = `<div class="chips">${[['tc', '台中上映中', sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', sorted.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
+  // 兩種：本週票房（全國，這一期有賣票的片）、台中上映中（台中有場次的片）
+  const scope = state.boScope || 'week';
+  const weekList = hasWeek ? sorted.filter(f => f.week > 0) : sorted;
+  const list = (scope === 'tc' ? sorted.filter(f => f.tc) : weekList).slice(0, 50);
+  const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', '台中上映中', sorted.filter(f => f.tc).length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
   const [, em, ed] = BO.data.end.split('-').map(Number);
   const row = (f, i) => {
     const p = f.tc && RT.cache[f.tc.fid]?.p;
@@ -1280,15 +1282,15 @@ function renderBoxOffice() {
         <div class="grow">
           <div class="t">${esc(f.name)}</div>
           <div class="s">${esc([f.country, `${rm}/${rd} 上映`, f.theaters ? `${f.theaters} 家戲院` : ''].filter(Boolean).join(' · '))}</div>
-          <div class="bo-money">${f.week != null ? `<span><small>本期</small> ${fmtMoney(f.week)}</span>` : ''}<span><small>累計</small> ${fmtMoney(f.total)}</span></div>
+          <div class="bo-money">${f.week != null ? `<span><small>本週</small> ${fmtMoney(f.week)}</span>` : ''}<span><small>累計</small> ${fmtMoney(f.total)}</span></div>
           ${stLine}
         </div>
       </div>`;
   };
   return `${chips}
-    <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${hasWeek ? `，依本期（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '，依累計票房排序'}</p>
+    <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${hasWeek ? `，依本週（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序'}</p>
     ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}
-    <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本期票房由兩次公布的累計票房相減算出。' : '下一次官方公布後，才會有「本期」票房並改依本期排序。'}片名自動比對台中場次，偶爾可能對不上。</p>`;
+    <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
 }
 const MIN_VOTES = 10, PTT_MIN = 5;
 function scoresOf(fid) {
