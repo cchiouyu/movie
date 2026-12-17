@@ -421,7 +421,7 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .ptt.bad { color: #ff6961; }
 
 /* 找好評：大海報＋固定四格評分 */
-.rate-list { display: flex; flex-direction: column; gap: 14px; margin: 0 16px; }
+.rate-list { display: flex; flex-direction: column; gap: 14px; }
 .rate-item.pcard { width: auto; flex-direction: row; gap: 12px; align-self: stretch; cursor: pointer; }
 .rate-item .poster { width: calc((100vw - 52px) / 3); max-width: 160px; flex: none; }
 .rate-item .rank { position: absolute; left: 5px; top: 5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px;
@@ -441,7 +441,7 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .ri-body .st-line { align-self: flex-start; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--blue, #0a84ff); text-align: left; cursor: pointer; }
 
 /* 找好評：好評／票房分頁 */
-.seg { display: flex; margin: 4px 16px 10px; background: var(--card); border-radius: 10px; padding: 3px; }
+.seg { display: flex; margin: 4px 0 10px; background: var(--card); border-radius: 10px; padding: 3px; }
 .seg button { flex: 1; border: 0; background: none; color: var(--sub); font: inherit; font-size: 15px; font-weight: 600; padding: 7px 0; border-radius: 8px; cursor: pointer; }
 .seg button.on { background: #3a3a3c; color: var(--text); }
 .bo-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; cursor: default; }
