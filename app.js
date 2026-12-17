@@ -749,14 +749,52 @@ function renderHome() {
     hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
-  const tiles = ['film', 'time', 'theater', 'hall', 'rating', 'hot', 'soon'].map((k, i) => `
-    <button class="tile t${i + 1}" data-action="go" data-view="${k}">
-      <img class="ic" src="img/home/${VIEWS[k].img}-icon.webp" alt="" decoding="async">
-      <span class="grow"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>
-      <span class="chev">›</span>
-    </button>`).join('');
+  // 金色線條圖示（草稿）
+  const G = (d, vb = '0 0 24 24') => `<svg class="gi" viewBox="${vb}" fill="none" stroke="url(#gold)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const icons = {
+    time: G('<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/>'),
+    theater: G('<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V21M2.5 21h12"/><path d="M7 8h1.5M10 8h1.5M7 11.5h1.5M10 11.5h1.5M7 15h1.5M10 15h1.5M8 21v-3h2v3"/><path d="M18 21s-3.5-3.6-3.5-6.3a3.5 3.5 0 0 1 7 0C21.5 17.4 18 21 18 21z"/><circle cx="18" cy="14.6" r="1.2"/>'),
+    hot: G('<path d="M12 21.5c-4 0-6.8-2.7-6.8-6.4 0-3.3 2.2-5.4 3.6-7.6.6 1.6 1.4 2.6 2.4 3.1-.2-3.2 1.2-6.2 3.4-8.1-.1 2.9 1 5 2.5 7.2 1.1 1.6 1.8 3.4 1.8 5.4 0 3.7-2.9 6.4-6.9 6.4z"/><path d="M12 21.5c-1.9 0-3.2-1.3-3.2-3.1 0-1.9 1.6-3.1 2.4-4.6.9 1.3 1.6 1.7 2.4 2.1.6.5 1.6 1.4 1.6 2.6 0 1.8-1.3 3-3.2 3z"/>'),
+    rating: G('<path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9L3.4 9.4l6-.7z"/>'),
+    soon: G('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle cx="8" cy="13.2" r=".5"/><circle cx="12" cy="13.2" r=".5"/><circle cx="16" cy="13.2" r=".5"/><circle cx="8" cy="16.8" r=".5"/><circle cx="12" cy="16.8" r=".5"/>'),
+  };
+  const projector = `<div class="art proj">
+      <div class="beam"></div>
+      <svg viewBox="0 0 120 110" aria-hidden="true">
+        <defs><radialGradient id="lens" cx=".4" cy=".4"><stop offset="0" stop-color="#fff8e6"/><stop offset=".35" stop-color="#ffd98a"/><stop offset="1" stop-color="#7a5320"/></radialGradient>
+          <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3530"/><stop offset="1" stop-color="#141210"/></linearGradient></defs>
+        <g stroke="#c9a46a" stroke-width="1.2" fill="url(#body)">
+          <circle cx="52" cy="22" r="15"/><circle cx="85" cy="26" r="12"/>
+          <rect x="36" y="38" width="62" height="30" rx="5"/>
+          <rect x="22" y="44" width="16" height="18" rx="3"/>
+        </g>
+        <g stroke="#c9a46a" stroke-width="1" fill="none" opacity=".85">
+          <circle cx="52" cy="22" r="4"/><path d="M52 8v10M52 26v10M38 22h10M56 22h10M42 12l7 7M55 25l7 7M62 12l-7 7M49 25l-7 7"/>
+          <circle cx="85" cy="26" r="3.2"/><path d="M85 15v8M85 29v8M74 26h8M88 26h8"/>
+          <path d="M44 46h46M44 52h30" opacity=".5"/>
+          <path d="M67 68l-14 36M67 68l0 38M67 68l14 36"/>
+        </g>
+        <circle cx="22" cy="53" r="8" fill="url(#lens)" stroke="#e8c98f" stroke-width="1.2"/>
+      </svg></div>`;
+  const screen = `<div class="art scr"><svg viewBox="0 0 140 70" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="scrf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9d2a6" stop-opacity=".55"/><stop offset=".5" stop-color="#8a7350" stop-opacity=".35"/><stop offset="1" stop-color="#e2c58f" stop-opacity=".55"/></linearGradient></defs>
+      <path d="M4 6 Q70 18 136 6 L136 64 Q70 52 4 64 Z" fill="url(#scrf)" stroke="#e6cc98" stroke-opacity=".7" stroke-width="1"/>
+      <path d="M4 6 Q70 18 136 6" stroke="#fff3d6" stroke-opacity=".8" stroke-width="1.2" fill="none"/></svg></div>`;
+  const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="hchip">${esc(h)}</span>`).join('') : `<span class="ts">${esc(info.hall)}</span>`;
+  const T = (k, inner, cls = '') => `<button class="gtile g-${k} ${cls}" data-action="go" data-view="${k}">${inner}</button>`;
+  const txt = k => `<span class="gt"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>`;
+  const tiles = [
+    T('film', `${txt('film')}${projector}`, 'wide'),
+    T('time', `${icons.time}${txt('time')}`, 'half'),
+    T('theater', `${icons.theater}${txt('theater')}`, 'half'),
+    T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="hchips">${hallChips}</span></span>${screen}`, 'wide'),
+    T('hot', `${icons.hot}${txt('hot')}`, 'half'),
+    T('rating', `${icons.rating}${txt('rating')}`, 'half'),
+    T('soon', `${txt('soon')}${icons.soon}`, 'wide ticket'),
+  ].join('');
+  const gold = `<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e3b8"/><stop offset=".55" stop-color="#d4a85c"/><stop offset="1" stop-color="#a87a3a"/></linearGradient></defs></svg>`;
   const upd = ST.data ? new Date(ST.data.updated) : null;
-  return `<div class="tiles">${tiles}</div>
+  return `${gold}<div class="gtiles">${tiles}</div>
     ${ST.error && !ST.data ? '<p class="hint" style="color:var(--red)">場次資料無法載入</p>' : ''}
     ${upd ? `<p class="hint" style="text-align:center">場次更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)} · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button> · v${APP_VERSION}</p>` : `<p class="hint" style="text-align:center">v${APP_VERSION}</p>`}`;
 }
