@@ -6,6 +6,7 @@ const IMG = 'https://image.tmdb.org/t/p/';
 const LS = {
   key: 'movie.tmdbKey',
   rate: 'movie.tmdbMatch', // 台中場次的電影 → TMDB 評分（快取）
+  boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
 };
 
 // 首頁五大區
@@ -65,7 +66,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.39.1';
+const APP_VERSION = '1.40.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1253,6 +1254,40 @@ function nextCell(fid, nx, ths) {
       ${ico('right', 'nc-arrow')}
     </button>`;
 }
+// 票房榜上台中沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
+const BOP = { cache: null, queue: [], pending: new Set(), running: false };
+function boPosterOf(f) {
+  if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
+  BOP.cache ||= load(LS.boPoster, {});
+  const k = `${f.name}|${f.release}`;
+  if (k in BOP.cache) return BOP.cache[k];
+  if (getKey() && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
+  return '';
+}
+async function runBoPosters() {
+  if (BOP.running || !BOP.queue.length) return;
+  BOP.running = true;
+  let lastPaint = 0;
+  while (BOP.queue.length) {
+    const { k, f } = BOP.queue.shift();
+    try {
+      const q = f.name.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?)$/, '').trim() || f.name;
+      const y = +f.release.slice(0, 4);
+      const rs = (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' })).results || [];
+      const n = normTitle(q);
+      const near = r => r.release_date && Math.abs(+r.release_date.slice(0, 4) - y) <= 1;
+      const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
+      BOP.cache[k] = r?.poster_path || '';
+    } catch (e) {
+      if (['NO_KEY', 'BAD_KEY', 'NETWORK'].includes(e.message)) { BOP.queue.length = 0; BOP.pending.clear(); break; }
+      BOP.cache[k] = '';
+    }
+    if (state.view === 'rating' && state.rateTab === 'box' && Date.now() - lastPaint > 500) { lastPaint = Date.now(); save(LS.boPoster, BOP.cache); render(); }
+  }
+  save(LS.boPoster, BOP.cache);
+  BOP.running = false;
+  if (state.view === 'rating' && state.rateTab === 'box') render();
+}
 const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString()} 萬` : `${n.toLocaleString()}`;
 function renderBoxOffice() {
   loadBoxOffice();
@@ -1269,11 +1304,11 @@ function renderBoxOffice() {
   // 兩種：本週票房（全國，這一期有賣票的片）、台中上映中（台中有場次的片）
   const scope = state.boScope || 'week';
   const weekList = hasWeek ? sorted.filter(f => f.week > 0) : sorted;
-  const list = (scope === 'tc' ? sorted.filter(f => f.tc) : weekList).slice(0, 50);
-  const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', '台中上映中', sorted.filter(f => f.tc).length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
+  const list = (scope === 'tc' ? sorted.filter(f => f.tc) : scope === 'all' ? [...all].sort((a, b) => b.total - a.total) : weekList).slice(0, 50);
+  const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', '台中上映中', sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', all.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
   const [, em, ed] = BO.data.end.split('-').map(Number);
   const row = (f, i) => {
-    const p = f.tc && RT.cache[f.tc.fid]?.p;
+    const p = boPosterOf(f);
     const [, rm, rd] = f.release.split('-').map(Number);
     const stLine = f.tc ? nextCell(f.tc.fid, f.tc.next, f.tc.ths) : '';
     return `<div class="bo-row" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : ''}>
@@ -1288,8 +1323,8 @@ function renderBoxOffice() {
       </div>`;
   };
   return `${chips}
-    <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${hasWeek ? `，依本週（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序'}</p>
-    ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}
+    <p class="hint" style="margin-top:0">全國票房（新台幣）・官方 ${em}/${ed} 公布${scope === 'all' ? '，近半年上映的片依累計票房排序' : scope === 'week' && !hasWeek ? '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序' : hasWeek ? `，依本週（${BO.data.prevEnd ? BO.data.prevEnd.slice(5).replace('-', '/') + ' 到 ' : ''}${em}/${ed}）票房排序` : '，依累計票房排序'}</p>
+    ${list.length ? `<div class="list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
     <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
 }
 const MIN_VOTES = 10, PTT_MIN = 5;
