@@ -15,13 +15,13 @@ const LS = {
 const ico = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const VIEWS = {
   home: { title: '台中電影' },
-  film: { title: '找電影', img: 'movie' },
-  time: { title: '找時段', img: 'time' },
-  theater: { title: '找影城', img: 'cinema' },
-  hall: { title: '找特殊廳', img: 'special' },
-  rating: { title: '找好評', img: 'rating' },
-  hot: { title: '找熱門', img: 'hot' },
-  soon: { title: '找即將上映', img: 'upcoming' },
+  film: { title: '選電影', img: 'movie' },
+  time: { title: '選時段', img: 'time' },
+  theater: { title: '選影城', img: 'cinema' },
+  hall: { title: '選特殊廳', img: 'special' },
+  rating: { title: '選好評', img: 'rating' },
+  hot: { title: '選熱門', img: 'hot' },
+  soon: { title: '即將上映', img: 'upcoming' },
 };
 
 const state = {
@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.47.0';
+const APP_VERSION = '1.48.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -716,12 +716,29 @@ function keepChips(root, doRender) {
   }
 }
 
+// 換頁過渡效果：支援 View Transitions 的瀏覽器（iOS 18 以上）整頁淡入滑入；不支援就只讓內容區淡入
+function animateNav(dir, fn) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
+  if (document.startViewTransition) {
+    document.documentElement.dataset.nav = dir;
+    const t = document.startViewTransition(fn);
+    t.finished.finally(() => { delete document.documentElement.dataset.nav; });
+    return;
+  }
+  fn();
+  const el = $('#view');
+  el.classList.remove('nav-fwd', 'nav-back');
+  void el.offsetWidth;
+  el.classList.add(`nav-${dir}`);
+}
 function goView(v, extra = {}) {
-  Object.assign(state, { th: null }, extra);
-  state.view = v;
-  navPush({ view: v, th: state.th });
-  window.scrollTo(0, 0);
-  render();
+  animateNav('fwd', () => {
+    Object.assign(state, { th: null }, extra);
+    state.view = v;
+    navPush({ view: v, th: state.th });
+    window.scrollTo(0, 0);
+    render();
+  });
 }
 
 function needData() {
@@ -1914,7 +1931,7 @@ document.addEventListener('click', e => {
   } else if (act === 'share-link') {
     navigator.share({ title: '電影查詢設定', text: '打開連結匯入電影查詢的設定', url: a.dataset.text }).catch(() => {});
   } else if (act === 'clear-rate') {
-    RT.cache = {}; save(LS.rate, {}); toast('已清除，下次打開「找好評」會重新比對');
+    RT.cache = {}; save(LS.rate, {}); toast('已清除，下次打開「選好評」會重新比對');
   }
 });
 
@@ -1978,9 +1995,11 @@ function applyNav(st) {
   if (st.st && $('#st-sheet').hidden) openShowtimes(st.st, false);
   const v = st.view || 'home';
   if (v !== state.view || (st.th || null) !== state.th) {
-    state.view = v; state.th = st.th || null;
-    window.scrollTo(0, 0);
-    render();
+    animateNav('back', () => {
+      state.view = v; state.th = st.th || null;
+      window.scrollTo(0, 0);
+      render();
+    });
     if (v === 'home') checkNewVersion();
   }
 }

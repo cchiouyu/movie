@@ -637,3 +637,18 @@ body.at-home #btn-settings { color: #e0be82; }
 .btile .gt { z-index: 2; }
 body.at-home main > .hint { color: rgba(235,215,180,.5); }
 body.at-home main > .hint .linkbtn { color: #e0be82; }
+
+/* ===== 換頁過渡效果 ===== */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); animation-fill-mode: both; }
+html[data-nav="fwd"]::view-transition-old(root) { animation-name: vt-shrink-out; }
+html[data-nav="fwd"]::view-transition-new(root) { animation-name: vt-slide-in; }
+html[data-nav="back"]::view-transition-old(root) { animation-name: vt-slide-out; }
+html[data-nav="back"]::view-transition-new(root) { animation-name: vt-grow-in; }
+@keyframes vt-shrink-out { to { opacity: 0; transform: scale(.94); } }
+@keyframes vt-slide-in { from { opacity: 0; transform: translateX(36px); } }
+@keyframes vt-slide-out { to { opacity: 0; transform: translateX(36px); } }
+@keyframes vt-grow-in { from { opacity: 0; transform: scale(.94); } }
+/* 不支援 View Transitions：只讓內容區淡入滑入 */
+#view.nav-fwd { animation: vt-slide-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+#view.nav-back { animation: vt-grow-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) { #view.nav-fwd, #view.nav-back { animation: none; } }
