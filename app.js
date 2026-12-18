@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.0';
+const APP_VERSION = '1.51.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -516,10 +516,10 @@ function showTags(s) {
 // 共用：46×69 小海報（TMDB；沒有就漸層加片名）、分級彩色徽章
 // 沒有海報時的佔位圖：深色漸層＋金色膠捲圖示（片名已經寫在旁邊，不重複）
 const PH_ICO = '<svg class="ph-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="7.6" r="1.7"/><circle cx="12" cy="16.4" r="1.7"/><circle cx="7.6" cy="12" r="1.7"/><circle cx="16.4" cy="12" r="1.7"/><circle cx="12" cy="12" r=".6"/></svg>';
-function miniPoster(fid) {
+function miniPoster(fid, w = 'w92') {
   const r = RT.cache[fid];
   const f = ST.data?.filmById[fid];
-  return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}<i class="mi">i</i></div>`;
+  return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}${w}${esc(r.p)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}<i class="mi">i</i></div>`;
 }
 const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
 function ratingBadge(rating) {
@@ -1682,9 +1682,9 @@ function renderHotView() {
     const nx = g.next;
     const [, mo, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${mo}/${d} ${nx.time}`;
-    return `<div class="row hot-row" data-action="open-st" data-film="${esc(g.f.id)}">
+    return `<div class="row hot-row ${i < 3 ? 'top3' : ''}" data-action="open-st" data-film="${esc(g.f.id)}">
         ${i < 3 ? `<div class="rank top">${medal(i + 1)}</div>` : `<div class="rank">${i + 1}</div>`}
-        ${miniPoster(g.f.id)}
+        ${miniPoster(g.f.id, i < 3 ? 'w185' : 'w92')}
         <div class="grow">
           <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
           <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `（特殊廳 ${g.sp}）` : ''}</div>

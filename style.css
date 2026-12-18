@@ -741,3 +741,9 @@ a, .linkbtn { color: var(--gold); }
 .rate-row .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pcard .halls span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pcard .halls span.more { flex: none; }
+/* v1.51.1：選熱門前三名海報放大，和第四名之後區隔 */
+.hot-row.top3 { background: linear-gradient(90deg, rgba(201,162,75,.10), rgba(201,162,75,0) 70%); }
+.hot-row.top3 .mini { width: 80px; height: 120px; border-radius: 9px; }
+.hot-row.top3 .t { font-size: 17px; }
+.hot-row.top3 .rank .medal { width: 34px; height: 41px; }
+@media (max-width: 360px) { .hot-row.top3 .mini { width: 64px; height: 96px; } .hot-row.top3 .t { font-size: 16px; } }
