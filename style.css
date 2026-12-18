@@ -573,7 +573,7 @@ body.at-home .topbar h1 { color: #F5F7FA; }
 /* 有設計底圖的兩張：圖靠右，左側漸層確保文字清楚 */
 .btile.art { background-size: cover; background-position: right center; background-repeat: no-repeat; }
 .btile.art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,13,18,.85) 0%, rgba(11,13,18,.45) 40%, transparent 70%); }
-.b-film { background-image: url(assets/card-movie.webp); }
+.b-film { background-image: url(assets/card-movie.webp?v=2); }
 .b-hall { background-image: url(assets/card-special.webp); }
 .b-film .gt, .b-hall .gt { max-width: 55%; }
 .hchips { display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; margin-top: 4px; -webkit-mask: linear-gradient(90deg, #000 85%, transparent); mask: linear-gradient(90deg, #000 85%, transparent); }
@@ -598,16 +598,19 @@ body.at-home #btn-settings { color: #D1D5DB; }
 .btile .gt { gap: clamp(1px, .5dvh, 4px); }
 
 /* ===== v1.47：首頁改成參考圖的暖金毛玻璃風 ===== */
-body.at-home, body.at-home .topbar { background: transparent; }
-html:has(body.at-home), body.at-home {
+body.at-home .topbar { background: transparent; }
+/* 背景光暈鋪在固定的一層上（上下多延伸），Safari 網址列縮放、回彈時底部不會露出沒有漸層的黑條 */
+html:has(body.at-home) { background: #08070b; }
+body.at-home { background: transparent; }
+body.at-home::before {
+  content: ''; position: fixed; left: 0; right: 0; top: -20vh; bottom: -20vh; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(55% 32% at 92% 6%, rgba(226,160,80,.40), transparent 70%),
-    radial-gradient(50% 38% at -8% 38%, rgba(105,82,190,.42), transparent 70%),
-    radial-gradient(55% 32% at 108% 60%, rgba(214,128,66,.34), transparent 70%),
-    radial-gradient(60% 34% at 8% 96%, rgba(72,82,172,.36), transparent 70%),
-    radial-gradient(45% 25% at 55% 45%, rgba(200,140,80,.12), transparent 70%),
+    radial-gradient(55% 26% at 92% 22%, rgba(226,160,80,.40), transparent 70%),
+    radial-gradient(50% 30% at -8% 45%, rgba(105,82,190,.42), transparent 70%),
+    radial-gradient(55% 26% at 108% 62%, rgba(214,128,66,.34), transparent 70%),
+    radial-gradient(60% 28% at 8% 78%, rgba(72,82,172,.36), transparent 70%),
+    radial-gradient(45% 20% at 55% 50%, rgba(200,140,80,.12), transparent 70%),
     #08070b;
-  background-attachment: fixed;
 }
 body.at-home .topbar h1 { color: #f1e2c4; }
 body.at-home #btn-settings { color: #e0be82; }
@@ -626,14 +629,14 @@ body.at-home #btn-settings { color: #e0be82; }
 .btile .gi { filter: drop-shadow(0 0 6px rgba(230,180,100,.3)) !important; }
 .b-soon .gi { opacity: .85; }
 .hchip { color: rgba(240,220,185,.8); border-color: rgba(240,210,160,.3); background: rgba(255,240,210,.05); }
-/* 設計底圖：疊在玻璃上，用 screen 混合讓黑底變透明，只留下光 */
+/* 設計底圖：圖檔已把黑底轉成透明（只留下光），直接疊在玻璃卡片上；不用混合模式，按壓時不會影響別張卡片 */
 .btile.art { background-image:
     radial-gradient(90% 120% at 100% 0%, rgba(255,205,140,.10), transparent 60%),
     linear-gradient(160deg, rgba(255,240,215,.08), rgba(255,240,215,.025) 55%, rgba(255,240,215,.04)); }
 .btile.art::before { content: none; }
-.btile.art::after { content: ''; position: absolute; inset: 0; background-size: cover; background-position: right center; background-repeat: no-repeat; mix-blend-mode: screen; pointer-events: none; }
-.b-film::after { background-image: url(assets/card-movie.webp); }
-.b-hall::after { background-image: url(assets/card-special-gold.webp?v=3); }
+.btile.art::after { content: ''; position: absolute; inset: 0; background-size: cover; background-position: right center; background-repeat: no-repeat; pointer-events: none; }
+.b-film::after { background-image: url(assets/card-movie.webp?v=2); }
+.b-hall::after { background-image: url(assets/card-special-gold.webp?v=4); }
 .btile .gt { z-index: 2; }
 body.at-home main > .hint { color: rgba(235,215,180,.5); }
 body.at-home main > .hint .linkbtn { color: #e0be82; }
@@ -650,3 +653,7 @@ body.at-home main > .hint .linkbtn { color: #e0be82; }
 .b-hall .hchips { flex-wrap: wrap; row-gap: 6px; max-height: 52px; -webkit-mask: none; mask: none; }
 .btile.b-hall::after { background-size: auto 110%; background-position: right -8px center; }
 .b-hall .gt { max-width: 60%; }
+
+/* v1.48.3 */
+.btile.b-hall::after { background-position: right 14px center; }
+.b-soon .gt { flex-direction: column-reverse; }
