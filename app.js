@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.2';
+const APP_VERSION = '1.51.3';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -555,6 +555,8 @@ function upcomingShows(filmId) {
 
 function openShowtimes(filmId, push = true, opts = {}) {
   if (!ST.data) { toast('場次資料還在載入'); return; }
+  // 每次打開都從頭開始：日期回到外面頁面的日期，篩選全部清掉（在時刻表裡換的日期不會帶到下一部片）
+  if (ST.filmId == null) ST.outerDate = ST.date; else ST.date = ST.outerDate;
   ST.filmId = filmId; ST.ver = opts.ver || 'all'; ST.th = opts.th || 'all'; ST.lang = 'all'; ST.showStarted = false;
   if (opts.date) ST.date = opts.date;
   ensureDate(filmId);
@@ -568,6 +570,7 @@ function openShowtimes(filmId, push = true, opts = {}) {
 }
 function closeShowtimes() {
   ST.filmId = null;
+  if (ST.outerDate !== undefined) { const changed = ST.date !== ST.outerDate; ST.date = ST.outerDate; ST.outerDate = undefined; if (changed) render(); }
   const el = $('#st-sheet');
   el.hidden = true;
   el.innerHTML = '';
@@ -696,7 +699,13 @@ function renderStSheet() {
 }
 
 /* ===== 首頁與五大區 ===== */
+// 時刻表開著時，背後的頁面照舊用自己的日期（時刻表裡換日期不影響外面）
 function render() {
+  if (ST.outerDate === undefined) return renderPage();
+  const d = ST.date; ST.date = ST.outerDate;
+  try { renderPage(); } finally { ST.outerDate = ST.date; ST.date = d; }
+}
+function renderPage() {
   const v = VIEWS[state.view] ? state.view : 'home';
   $('#title').textContent = VIEWS[v].title;
   $('#btn-back').hidden = v === 'home';
@@ -1922,7 +1931,7 @@ document.addEventListener('click', e => {
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
   else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
   else if (act === 'date') { ST.date = a.dataset.date; render(); }
-  else if (act === 'st-date') { ST.date = a.dataset.date; renderStSheet(); render(); }
+  else if (act === 'st-date') { ST.date = a.dataset.date; renderStSheet(); }
   else if (act === 'st-ver') { ST.ver = a.dataset.ver; renderStSheet(); }
   else if (act === 'st-started') { ST.showStarted = !ST.showStarted; renderStSheet(); }
   else if (act === 'st-reload') loadShowtimes(true);
