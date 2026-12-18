@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -514,10 +514,12 @@ function showTags(s) {
 }
 
 // 共用：46×69 小海報（TMDB；沒有就漸層加片名）、分級彩色徽章
+// 沒有海報時的佔位圖：深色漸層＋金色膠捲圖示（片名已經寫在旁邊，不重複）
+const PH_ICO = '<svg class="ph-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="7.6" r="1.7"/><circle cx="12" cy="16.4" r="1.7"/><circle cx="7.6" cy="12" r="1.7"/><circle cx="16.4" cy="12" r="1.7"/><circle cx="12" cy="12" r=".6"/></svg>';
 function miniPoster(fid) {
   const r = RT.cache[fid];
   const f = ST.data?.filmById[fid];
-  return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span>${esc(f?.title || '')}</span>`}<i class="mi">i</i></div>`;
+  return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}w92${esc(r.p)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}<i class="mi">i</i></div>`;
 }
 const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
 function ratingBadge(rating) {
@@ -857,7 +859,7 @@ function filmSummary(fid, dayShows) {
 
 function posterCard(x, { dateNote = '' } = {}) {
   const f = x.f;
-  const img = x.r?.p ? posterImg(x.r.p) : `<div class="noimg">${esc(f.title)}</div>`;
+  const img = x.r?.p ? posterImg(x.r.p) : `<div class="noimg ph">${PH_ICO}</div>`;
   const rs = RATING_SHORT[f.rating] || '';
   const meta = [x.lang, f.runtime ? `${f.runtime}分` : ''].filter(Boolean).join(' · ');
   return `<button class="pcard ${x.up || dateNote ? '' : 'past'}" data-action="open-st" data-film="${esc(f.id)}" ${x.first ? `data-date="${x.first.d}"` : ''}>
@@ -868,7 +870,7 @@ function posterCard(x, { dateNote = '' } = {}) {
       </div>
       <div class="name">${esc(f.title)}</div>
       <div class="meta">${esc(meta || ' ')}</div>
-      ${x.halls.length ? `<div class="halls">${x.halls.slice(0, 3).map(h => `<span>${esc(h)}</span>`).join('')}</div>` : ''}
+      <div class="halls">${x.halls.slice(0, 1).map(h => `<span>${esc(h)}</span>`).join('')}${x.halls.length > 1 ? `<span class="more">+${x.halls.length - 1}</span>` : ''}</div>
       <div class="meta">${dateNote || (x.up ? `${x.ths} 間 · 剩 ${x.up} 場` : '今天已全部開演')}</div>
     </button>`;
 }
@@ -1063,6 +1065,14 @@ const HALL_CATS = [
   ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
   ['豪華座椅', ['Gold Class', 'LUXE', '丹普', 'VIP', '至尊廳']],
 ];
+// 特殊廳卡片的中文說明（不確定的寫保守一點）
+const HALL_DESC = {
+  IMAX: 'IMAX 大銀幕', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '新光超大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
+  '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
+  'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
+  'Gold Class': '頂級沙發座椅＋餐飲', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅',
+};
+const HALL_IMG = { 'INFINITY VISION': 'special-infinity', ScreenX: 'special-screenx', 'Dolby Vision+Atmos': 'special-dolby' };
 const hallCat = k => (HALL_CATS.find(([, ks]) => ks.includes(k)) || ['其他'])[0];
 function hallKey(v) {
   for (const [re, k] of HALL_KEYS) if (re.test(v)) return k;
@@ -1093,7 +1103,9 @@ function renderHallView() {
   state.halls = (state.halls || []).filter(k => catHalls.includes(k));
   const picked = state.halls.length ? state.halls : catHalls;
   const chips = `<div class="chips">${catOrder.map(c => `<button class="chip ${c === state.hallCat ? 'on' : ''}" data-action="hall-cat" data-cat="${esc(c)}">${esc(c)} <span class="n">${cats.get(c)}</span></button>`).join('')}</div>
-    <div class="chips" data-key="halls-${esc(state.hallCat)}">${catHalls.map(k => `<button class="chip v-special ${state.halls.includes(k) ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">${esc(k)} <span class="n">${stats.get(k)}</span></button>`).join('')}</div>`;
+    <div class="hall-cards">${catHalls.map(k => `<button class="hcard ${state.halls.includes(k) ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">
+        ${HALL_IMG[k] ? `<img class="hc-ico" src="assets/ui/${HALL_IMG[k]}.webp" alt="" aria-hidden="true">` : ''}
+        <span class="hc-t">${esc(k)}</span><span class="hc-d">${esc(HALL_DESC[k] || '特殊廳')}</span><span class="hc-n">${stats.get(k)} 場</span></button>`).join('')}</div>`;
   const hallsOf = s => [...new Set(s.v.filter(v => verClass(v) === 'special').map(hallKey))].filter(k => picked.includes(k));
   const mine = ST.data.shows.filter(s => hallsOf(s).length);
   const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
@@ -1180,7 +1192,7 @@ function renderSoonView() {
     const list = (SOON.list || []).filter(m => m.release_date && m.release_date > t && !have.has(m.id))
       .sort((a, b) => a.release_date.localeCompare(b.release_date) || b.popularity - a.popularity);
     tw = SOON.list ? (list.length ? `<div class="list">${list.map(m => `<div class="row rate-row" data-action="detail" data-id="${m.id}">
-          <div class="mini">${m.poster_path ? `<img loading="lazy" src="${IMG}w92${esc(m.poster_path)}" alt="">` : `<span>${esc(m.title)}</span>`}</div>
+          <div class="mini">${m.poster_path ? `<img loading="lazy" src="${IMG}w92${esc(m.poster_path)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}</div>
           <div class="grow">
             <div class="t">${esc(m.title)}</div>
             <div class="s"><b class="score">${fmt(m.release_date)} 上映</b>${m.original_title && m.original_title !== m.title ? ` · ${esc(m.original_title)}` : ''}</div>
@@ -1611,7 +1623,7 @@ function renderRatingList() {
     const p = RT.cache[x.f.id]?.p;
     // 點海報、片名、評分 → 電影介紹；點最下面那行 → 時刻表
     return `<div class="rate-item pcard ${i != null && i < 3 ? 'top' : ''}" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
-        <div class="poster">${p ? posterImg(p) : `<div class="noimg">${esc(x.f.title)}</div>`}
+        <div class="poster">${p ? posterImg(p) : `<div class="noimg ph">${PH_ICO}</div>`}
           <span class="info-pill" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">介紹</span>
           ${i != null ? (i < 3 ? medal(i + 1) : `<span class="rank">${i + 1}</span>`) : ''}
         </div>
