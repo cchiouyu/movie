@@ -754,3 +754,17 @@ a, .linkbtn { color: var(--gold); }
 .bo-row .next-pill { border-radius: 14px; flex-wrap: wrap; column-gap: 0; row-gap: 2px; }
 .bo-row .next-pill em { font-style: normal; white-space: nowrap; }
 .bo-row .next-pill > span { white-space: nowrap; margin-left: 6px; }
+/* v1.51.4：首頁光暈改畫在 <html> 上（剛開 App 時底部不會露出黑條）；位置、大小跟原本那層一樣（上下各多 20%） */
+html:has(body.at-home) {
+  background-color: #08070b;
+  background-image:
+    radial-gradient(55% 26% at 92% 22%, rgba(226,160,80,.40), transparent 70%),
+    radial-gradient(50% 30% at -8% 45%, rgba(105,82,190,.42), transparent 70%),
+    radial-gradient(55% 26% at 108% 62%, rgba(214,128,66,.34), transparent 70%),
+    radial-gradient(60% 28% at 8% 78%, rgba(72,82,172,.36), transparent 70%),
+    radial-gradient(45% 20% at 55% 50%, rgba(200,140,80,.12), transparent 70%);
+  background-repeat: no-repeat;
+  background-size: 100% calc(var(--sh, 100vh) * 1.4);
+  background-position: 0 calc(var(--sh, 100vh) * -0.2);
+}
+body.at-home::before { content: none; }

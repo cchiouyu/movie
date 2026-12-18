@@ -1,5 +1,12 @@
 'use strict';
 
+// 首頁背景畫在 <html> 上，高度用螢幕高度（px）：iOS 主畫面 App 剛打開時，視窗高度會少算一截，
+// 固定定位的背景只畫到那裡，底下會露出一條黑色；<html> 的背景則會一路畫滿整個畫面
+const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+function setScreenH() { document.documentElement.style.setProperty('--sh', (STANDALONE ? Math.max(screen.height || 0, innerHeight) : innerHeight) + 'px'); }
+setScreenH();
+addEventListener('resize', setScreenH);
+
 /* ===== 設定 ===== */
 const TMDB = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -67,7 +74,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.3';
+const APP_VERSION = '1.51.4';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
