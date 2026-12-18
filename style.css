@@ -633,7 +633,7 @@ body.at-home #btn-settings { color: #e0be82; }
 .btile.art::before { content: none; }
 .btile.art::after { content: ''; position: absolute; inset: 0; background-size: cover; background-position: right center; background-repeat: no-repeat; mix-blend-mode: screen; pointer-events: none; }
 .b-film::after { background-image: url(assets/card-movie.webp); }
-.b-hall::after { background-image: url(assets/card-special-gold.webp); }
+.b-hall::after { background-image: url(assets/card-special-gold.webp?v=3); }
 .btile .gt { z-index: 2; }
 body.at-home main > .hint { color: rgba(235,215,180,.5); }
 body.at-home main > .hint .linkbtn { color: #e0be82; }
@@ -644,3 +644,9 @@ body.at-home main > .hint .linkbtn { color: #e0be82; }
 /* 很寬的整列（場次列、清單列）縮小幅度小一點，看起來比較自然 */
 .list .pfx.pressed, .bo-row.pfx.pressed, .rate-item.pfx.pressed, .btile.wide.pfx.pressed { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .pfx.pressed { transform: none; } }
+/* v1.48.2：特殊廳銀幕縮小靠右；廳別膠囊放不下就換第二列，不跟銀幕重疊 */
+
+.b-hall .gt { max-width: 62%; }
+.b-hall .hchips { flex-wrap: wrap; row-gap: 6px; max-height: 52px; -webkit-mask: none; mask: none; }
+.btile.b-hall::after { background-size: auto 110%; background-position: right -8px center; }
+.b-hall .gt { max-width: 60%; }
