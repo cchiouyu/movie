@@ -747,3 +747,10 @@ a, .linkbtn { color: var(--gold); }
 .hot-row.top3 .t { font-size: 17px; }
 .hot-row.top3 .rank .medal { width: 34px; height: 41px; }
 @media (max-width: 360px) { .hot-row.top3 .mini { width: 64px; height: 96px; } .hot-row.top3 .t { font-size: 16px; } }
+/* v1.51.2：票房前三名海報放大 */
+.bo-row.top .bo-poster { width: 38vw; max-width: 180px; min-height: calc(min(38vw, 180px) * 1.45); }
+.bo-row.top .t { font-size: 17px; }
+.bo-row .next-pill { white-space: normal; max-width: 100%; line-height: 1.35; }
+.bo-row .next-pill { border-radius: 14px; flex-wrap: wrap; column-gap: 0; row-gap: 2px; }
+.bo-row .next-pill em { font-style: normal; white-space: nowrap; }
+.bo-row .next-pill > span { white-space: nowrap; margin-left: 6px; }

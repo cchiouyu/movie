@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.1';
+const APP_VERSION = '1.51.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1429,7 +1429,7 @@ function renderBoxOffice() {
     const [, rm, rd] = f.release.split('-').map(Number);
     // 台中沒在演的片：同一個位置放灰色膠囊，下半部不會空著
     const wk = Math.max(1, Math.ceil((Date.now() - new Date(f.release)) / 7 / 86400e3));
-    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off">上映第 ${wk} 週・台中沒有場次 <span>介紹 ›</span></span>`;
+    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off"><em>上映第 ${wk} 週・</em><em>台中沒有場次</em> <span>介紹 ›</span></span>`;
     const val = byWeek ? f.week || 0 : f.total;
     return `<div class="bo-row ${i < 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w342${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}
