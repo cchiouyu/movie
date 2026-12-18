@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.48.0';
+const APP_VERSION = '1.48.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -716,29 +716,12 @@ function keepChips(root, doRender) {
   }
 }
 
-// 換頁過渡效果：支援 View Transitions 的瀏覽器（iOS 18 以上）整頁淡入滑入；不支援就只讓內容區淡入
-function animateNav(dir, fn) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
-  if (document.startViewTransition) {
-    document.documentElement.dataset.nav = dir;
-    const t = document.startViewTransition(fn);
-    t.finished.finally(() => { delete document.documentElement.dataset.nav; });
-    return;
-  }
-  fn();
-  const el = $('#view');
-  el.classList.remove('nav-fwd', 'nav-back');
-  void el.offsetWidth;
-  el.classList.add(`nav-${dir}`);
-}
 function goView(v, extra = {}) {
-  animateNav('fwd', () => {
-    Object.assign(state, { th: null }, extra);
-    state.view = v;
-    navPush({ view: v, th: state.th });
-    window.scrollTo(0, 0);
-    render();
-  });
+  Object.assign(state, { th: null }, extra);
+  state.view = v;
+  navPush({ view: v, th: state.th });
+  window.scrollTo(0, 0);
+  render();
 }
 
 function needData() {
@@ -1976,6 +1959,30 @@ function navPush(st) {
   NAV.idx = st.idx; NAV.cur = st;
   history.pushState(st, '');
 }
+// 按壓回饋：手指一碰到能點的東西就微縮、變暗，放開彈回；開始滑動就取消（不會捲動時整排閃）
+const PRESS = { el: null, x: 0, y: 0, t: 0 };
+const PRESSABLE = '[data-action], button, a[href], .chip, .tile, summary';
+function pressOff(delay = 0) {
+  const el = PRESS.el; PRESS.el = null;
+  if (!el) return;
+  const wait = Math.max(delay, 110 - (Date.now() - PRESS.t));   // 很快點一下也看得到
+  setTimeout(() => el.classList.remove('pressed'), Math.max(0, wait));
+}
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  const el = e.target.closest(PRESSABLE);
+  if (!el || el.disabled || el.matches('input, select, textarea')) return;
+  pressOff();
+  PRESS.el = el; PRESS.x = e.clientX; PRESS.y = e.clientY; PRESS.t = Date.now();
+  el.classList.add('pfx', 'pressed');
+}, { passive: true });
+document.addEventListener('pointermove', e => {
+  if (PRESS.el && Math.hypot(e.clientX - PRESS.x, e.clientY - PRESS.y) > 8) { PRESS.el.classList.remove('pressed'); PRESS.el = null; }
+}, { passive: true });
+document.addEventListener('pointerup', () => pressOff(), { passive: true });
+document.addEventListener('pointercancel', () => { if (PRESS.el) { PRESS.el.classList.remove('pressed'); PRESS.el = null; } }, { passive: true });
+window.addEventListener('scroll', () => { if (PRESS.el) { PRESS.el.classList.remove('pressed'); PRESS.el = null; } }, { passive: true, capture: true });
+
 window.addEventListener('popstate', ev => {
   const st = ev.state || { view: 'home', idx: 0 };
   const idx = st.idx || 0;
@@ -1995,11 +2002,9 @@ function applyNav(st) {
   if (st.st && $('#st-sheet').hidden) openShowtimes(st.st, false);
   const v = st.view || 'home';
   if (v !== state.view || (st.th || null) !== state.th) {
-    animateNav('back', () => {
-      state.view = v; state.th = st.th || null;
-      window.scrollTo(0, 0);
-      render();
-    });
+    state.view = v; state.th = st.th || null;
+    window.scrollTo(0, 0);
+    render();
     if (v === 'home') checkNewVersion();
   }
 }
