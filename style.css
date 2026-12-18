@@ -656,4 +656,3 @@ body.at-home main > .hint .linkbtn { color: #e0be82; }
 
 /* v1.48.3 */
 .btile.b-hall::after { background-position: right 14px center; }
-.b-soon .gt { flex-direction: column-reverse; }

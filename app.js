@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.48.3';
+const APP_VERSION = '1.48.4';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1161,11 +1161,11 @@ function renderSoonView() {
         </div>`).join('')}</div>` : '<div class="empty">目前沒有其他即將上映的片</div>')
       : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
   }
-  return `<div class="sec-h"><b>台中之後才有場次</b><span>${later.length} 部</span></div>
-    ${later.length ? `<div class="list">${rows}</div>` : '<div class="empty">目前沒有之後才開始的場次</div>'}
-    <div class="sec-h"><b>台灣即將上映</b><span>還沒有台中場次</span></div>
+  return `<div class="sec-h"><b>台灣即將上映</b><span>還沒有台中場次</span></div>
     ${tw}
-    <p class="hint">上半部來自各影城已公布的場次；下半部是 TMDB 的台灣上映日期，點了看電影介紹，日期可能會再變動。</p>
+    <div class="sec-h"><b>台中之後才有場次</b><span>${later.length} 部</span></div>
+    ${later.length ? `<div class="list">${rows}</div>` : '<div class="empty">目前沒有之後才開始的場次</div>'}
+    <p class="hint">上半部是 TMDB 的台灣上映日期，點了看電影介紹，日期可能會再變動；下半部來自各影城已公布的場次。</p>
     ${CREDIT}`;
 }
 
