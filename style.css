@@ -656,3 +656,6 @@ body.at-home main > .hint .linkbtn { color: #e0be82; }
 
 /* v1.48.3 */
 .btile.b-hall::after { background-position: right 14px center; }
+/* v1.48.5：首頁特殊廳廳種膠囊字小一點 */
+.b-hall .hchip { font-size: 10px; padding: 1px 7px; letter-spacing: .2px; }
+.b-hall .hchips { gap: 5px; row-gap: 5px; max-height: 46px; }
