@@ -11,6 +11,7 @@ const SHOWTIMES = new URL('../data/taichung.json', import.meta.url);
 const OUT = new URL('../data/ratings.json', import.meta.url);
 const UA = 'Mozilla/5.0 (personal movie rating viewer; once a day)';
 const OMDB_KEY = process.env.OMDB_KEY || '';
+const KEEP_GONE = 180 * 86400e3;   // 下檔後評分保留多久
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function get(url, { tries = 3, delay = 700, headers = {} } = {}) {
@@ -211,13 +212,24 @@ async function main() {
       else { out.ptt = await pttScore(f.title, start, meta[f.id]); out.pttAt = Date.now(); }
       pttOk++;
     } catch (e) { out.ptt = old.ptt ?? null; pttFail++; fails.push(`PTT ${f.title}: ${e.message}`); }
+    out.seen = Date.now();
     films[f.id] = out;
     console.log(`${f.title}｜IMDb ${out.imdb?.v ?? '-'}｜爛番茄 ${out.imdb?.rt ?? '-'}｜Metacritic ${out.imdb?.mc ?? '-'}｜PTT ${out.ptt ? `${out.ptt.pct ?? '-'}% (${out.ptt.n} 篇：好 ${out.ptt.pos}／普 ${out.ptt.neu}／負 ${out.ptt.neg}) [${out.ptt.q.join('、')}]` : '失敗'}`);
   }
+  // 台中下檔的片：評分保留半年（介紹頁還看得到），IMDb 分數用資料集免費更新，不再查 OMDb、PTT
+  let kept = 0;
+  for (const [fid, old] of Object.entries(prev)) {
+    if (films[fid]) continue;
+    const seen = old.seen || Date.now();
+    if (Date.now() - seen > KEEP_GONE) continue;
+    films[fid] = { ...old, imdb: old.imdb?.id ? withDataset(old.imdb, old.info || {}) : old.imdb ?? null, seen, gone: true };
+    kept++;
+  }
+  if (kept) console.log(`已下檔、保留評分：${kept} 部`);
   if (!OMDB_KEY) console.log('沒有設定 OMDB_KEY，略過 IMDb 評分');
   if (fails.length) console.log('失敗：\n' + fails.join('\n'));
   if (pttOk === 0 && pttFail > 0) throw new Error('PTT 全部抓取失敗');
   await writeFile(OUT, JSON.stringify({ updated: new Date().toISOString(), films }));
-  console.log(`完成：${Object.keys(films).length} 部`);
+  console.log(`完成：${st.films.length} 部上映中＋${kept} 部已下檔`);
 }
 main().catch(e => { console.error(e); process.exit(1); });

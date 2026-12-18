@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.48.5';
+const APP_VERSION = '1.49.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -198,7 +198,28 @@ function isNewRelease(fid) {
 }
 // 評分人數：12345 → 1.2 萬
 const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
+// 近 3 年電影的 IMDb 分數表（scripts/imdb-recent.mjs 每天整理，存成 data/imdb.json）：台中沒場次的片也查得到 IMDb 分數
+const IMT = { data: null, loading: false, failed: false };
+async function loadImdbTable() {
+  if (IMT.data || IMT.loading) return;
+  IMT.loading = true;
+  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'imdb.json'))) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 3600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      IMT.data = await res.json();
+      break;
+    } catch {}
+  }
+  IMT.loading = false;
+  IMT.failed = !IMT.data;
+  // 介紹頁還開著同一部片：只重畫評分區
+  const box = $('#rate-box');
+  if (box && RBOX.d && state.detailId === RBOX.d.id) box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm);
+}
+const RBOX = { d: null, stFilm: null };
 function ratingsBoxHTML(d, stFilm) {
+  Object.assign(RBOX, { d, stFilm });
   let x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
   // 不是從台中場次點進來的（經典榜、票房榜）：用 IMDb 編號找經典榜或評分資料裡的同一部片
   let src = stFilm ? 'st' : '';
@@ -207,9 +228,15 @@ function ratingsBoxHTML(d, stFilm) {
     const xf = !c && XR.data?.films && Object.values(XR.data.films).find(f => f.imdb?.id === d.imdb_id);
     if (c) { x = { imdb: { id: c.id, v: c.v, n: c.n, ...(c.tom != null ? { rt: c.tom } : {}), ...(c.mc != null ? { mc: c.mc } : {}) } }; src = 'cl'; }
     else if (xf) { x = xf; src = 'xr'; }
+    else if (IMT.data?.r?.[d.imdb_id]) { const [v, n] = IMT.data.r[d.imdb_id]; x = { imdb: { id: d.imdb_id, v, n } }; src = 'imdb'; }
+    else if (!IMT.data && !IMT.failed) loadImdbTable();
   }
+  // 台中沒有場次的片：依台灣上映日判斷是「還沒上映」還是「已經上映過（下檔或台中沒演）」
+  const twr = (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'TW')?.release_dates?.find(x => x.type === 3)?.release_date?.slice(0, 10) || d.release_date || '';
+  const released = twr && twr <= today();
+  const notTracked = released ? '已上映過，台中沒有場次・未追蹤' : '上映後才會查';
   // 四種評分都列出來；沒有分數的顯示「—」和原因
-  const none = !src ? '台中上映後才會查' : src === 'cl' ? '尚無評分' : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
+  const none = !src ? (d.imdb_id && IMT.loading ? '載入中…' : notTracked) : src === 'cl' ? '尚無評分' : src === 'imdb' ? notTracked : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
   const cards = [
     x.imdb?.v
       ? ['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]
@@ -225,13 +252,14 @@ function ratingsBoxHTML(d, stFilm) {
       : ['Metacritic', '—', 'na', none],
     x.ptt?.n >= PTT_MIN
       ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
-      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : src === 'cl' ? '只查台中上映中的片' : none],
+      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : src === 'cl' || src === 'imdb' ? '只查台中上映中的片' : none],
   ];
   const links = extLinks(stFilm?.id, stFilm ? stFilm.title : (d.original_title || d.title));
   const fresh = stFilm && isNewRelease(stFilm.id);
   if (!stFilm && d.imdb_id) links.imdb = `https://www.imdb.com/title/${d.imdb_id}/`;
   const linkOf = { IMDb: links.imdb, 爛番茄: links.rt, Metacritic: links.mc };
   const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB 為即時資料。</p>`
+    : src === 'imdb' ? `<p class="hint">IMDb 分數來自 IMDb 官方資料，每天更新（${fmtUpd(IMT.data.updated)}）。這部片台中目前沒有場次，所以沒有追蹤爛番茄、Metacritic、PTT，空格可以點開該網站查看。</p>`
     : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
@@ -296,7 +324,7 @@ function detailHTML(d) {
         <a class="btn secondary" href="https://www.ptt.cc/bbs/movie/search?q=${encodeURIComponent(d.title.split(/[：:]/)[0].trim() || d.title)}" target="_blank" rel="noopener">${ico('note')} PTT 心得</a>
       </div>
 
-      ${ratingsBoxHTML(d, stFilm)}
+      <div id="rate-box">${ratingsBoxHTML(d, stFilm)}</div>
 
       ${d.overview ? `<div class="h2">劇情簡介</div>
       <div class="overview">${esc(d.overview)}</div>

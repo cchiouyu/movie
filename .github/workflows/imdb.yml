@@ -1,0 +1,34 @@
+name: 更新 IMDb 分數表
+
+on:
+  schedule:
+    # 每天一次（台灣時間 04:47）
+    - cron: '47 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: imdb
+  cancel-in-progress: false
+
+jobs:
+  ratings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 整理近幾年電影的 IMDb 分數
+        run: node scripts/imdb-recent.mjs
+      - name: 有變動才提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/imdb.json
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "更新 IMDb 分數表"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done

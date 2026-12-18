@@ -56,6 +56,8 @@ App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數�
 ## 補充評分（找好評）
 `scripts/boxoffice.mjs` 由 `.github/workflows/boxoffice.yml` 每天檢查國家影視聽中心的全國票房開放資料（官方約每週公布），輸出 `data/boxoffice.json`；每期票房由兩次公布的累計相減。
 
+`scripts/imdb-recent.mjs` 由 `.github/workflows/imdb.yml` 每天整理近 3 年電影（評分人數 ≥ 100）的 IMDb 分數，輸出 `data/imdb.json`；台中沒有場次的片（已下檔、台中沒上映）打開電影介紹時，用 IMDb 編號查這張表顯示 IMDb 分數。`scripts/ratings.mjs` 對台中下檔的片保留評分半年（IMDb 分數持續用資料集更新）。
+
 `scripts/classics.mjs` 由 `.github/workflows/classics.yml` 每月 1、15 號（約兩週一次）讀 IMDb 官方資料集（title.ratings、title.basics，串流讀取），用加權分數算出前 250 名電影，OMDb 補爛番茄、Metacritic、國家、海報（存 60 天），輸出 `data/classics.json`。中文片名與 TMDB 海報由前端用 IMDb 編號查 TMDB 後存在手機裡。
 
 `scripts/ratings.mjs` 由 `.github/workflows/ratings.yml` 每 6 小時跑一次（PTT 一天搜兩次），輸出 `data/ratings.json`：
