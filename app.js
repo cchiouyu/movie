@@ -67,7 +67,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.49.0';
+const APP_VERSION = '1.50.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1671,7 +1671,7 @@ function renderHotView() {
     const [, mo, d] = nx.d.split('-').map(Number);
     const when = nx.d === today() ? nx.time : `${mo}/${d} ${nx.time}`;
     return `<div class="row hot-row" data-action="open-st" data-film="${esc(g.f.id)}">
-        <div class="rank ${i < 3 ? 'top' : ''}">${i + 1}</div>
+        ${i < 3 ? `<div class="rank top">${medal(i + 1)}</div>` : `<div class="rank">${i + 1}</div>`}
         ${miniPoster(g.f.id)}
         <div class="grow">
           <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
