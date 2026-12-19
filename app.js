@@ -3,7 +3,16 @@
 // 首頁背景畫在 <html> 上，高度用螢幕高度（px）：iOS 主畫面 App 剛打開時，視窗高度會少算一截，
 // 固定定位的背景只畫到那裡，底下會露出一條黑色；<html> 的背景則會一路畫滿整個畫面
 const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-function setScreenH() { document.documentElement.style.setProperty('--sh', (STANDALONE ? Math.max(screen.height || 0, innerHeight) : innerHeight) + 'px'); }
+function setScreenH() {
+  const root = document.documentElement.style;
+  root.setProperty('--sh', (STANDALONE ? Math.max(screen.height || 0, innerHeight) : innerHeight) + 'px');
+  if (!STANDALONE) return;
+  // 首頁的卡片也照螢幕高度排：剛開 App 時少算的那一截（約狀態列高度）不會變成底下一塊空的黑區
+  // 主畫面 App 是全螢幕（狀態列透明），所以螢幕高度就是畫面高度；差太多（iPad 分割畫面等）就照實際高度
+  const ih = innerHeight;
+  const s = ih >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  root.setProperty('--apph', (s > ih && s - ih <= 120 ? s : ih) + 'px');
+}
 setScreenH();
 addEventListener('resize', setScreenH);
 
@@ -74,7 +83,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.5';
+const APP_VERSION = '1.51.6';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
