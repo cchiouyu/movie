@@ -132,9 +132,12 @@ function showtimesShows(boot, corpId, theaterId, films) {
     const d = day.toISOString().slice(0, 10);
     const time = `${String(hh).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
 
-    const name = prog.name.trim();
-    let fid = byTitle.get(normTitle(name));
+    let name = prog.name.replace(/\s+/g, ' ').trim();
     const extra = [];
+    // 「劇場版 吉伊卡哇 人魚島的秘密 (國語版)」：語言版本不是片名的一部分，拆成版本標籤
+    const lv = name.match(/^(.*?)\s*[（(]([^（）()]{1,2}語版|中文版|原文版)[）)]$/);
+    if (lv) { name = lv[1]; extra.push(lv[2]); }
+    let fid = byTitle.get(normTitle(name));
     // 「片名 首日首場特別場」「片名（重映版）」這類：併回原本那部片，後綴當成版本標籤
     if (!fid) {
       const split = splitVariant(name, byTitle);
@@ -143,10 +146,10 @@ function showtimesShows(boot, corpId, theaterId, films) {
     if (!fid) {
       fid = 'st' + prog.id;
       if (!films.has(fid)) {
-        films.set(fid, { id: fid, title: prog.name, runtime: prog.duration ? Math.round(prog.duration / 60) : null, rating: ST_RATING[prog.rating] || null });
+        films.set(fid, { id: fid, title: name, runtime: prog.duration ? Math.round(prog.duration / 60) : null, rating: ST_RATING[prog.rating] || null });
       }
       if (prog.nameAlternative) EN_TITLE.set(fid, prog.nameAlternative);
-      byTitle.set(normTitle(prog.name), fid);
+      byTitle.set(normTitle(name), fid);
     }
     const room = venues[e.venueId]?.room || null;
     const v = [...new Set([...extra, ...stVersions(e.meta?.format)])];
@@ -333,6 +336,9 @@ async function main() {
   }
 
   if (!shows.length) throw new Error('沒有抓到任何場次，不覆寫舊資料');
+
+  // 片名去掉多餘空白（有的來源片名結尾帶 Tab）
+  for (const f of films.values()) f.title = String(f.title || '').replace(/\s+/g, ' ').trim();
 
   // 版本標籤整理：開眼會把好幾個標籤黏在一起（「DolbyVisionAtmos｜INFINITY　VISION」「LUXE-3D」）
   for (const s of shows) s.v = normVersions(s.v);

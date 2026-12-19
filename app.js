@@ -74,7 +74,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.4';
+const APP_VERSION = '1.51.5';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -125,7 +125,7 @@ async function openDetail(id, push = true) {
   el.hidden = false;
   el.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if (push) navPush({ ...navCur(), detail: id });
+  if (push) navPush({ ...navCur(), detail: id, top: 'detail' });
   el.innerHTML = `${sheetBar('')}<div class="spinner" style="margin-top:120px"></div>`;
   try {
     const d = await tmdb(`/movie/${id}`, {
@@ -525,7 +525,6 @@ function showTags(s) {
 const PH_ICO = '<svg class="ph-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="7.6" r="1.7"/><circle cx="12" cy="16.4" r="1.7"/><circle cx="7.6" cy="12" r="1.7"/><circle cx="16.4" cy="12" r="1.7"/><circle cx="12" cy="12" r=".6"/></svg>';
 function miniPoster(fid, w = 'w92') {
   const r = RT.cache[fid];
-  const f = ST.data?.filmById[fid];
   return `<div class="mini" data-action="film-info" data-film="${esc(fid)}" title="電影介紹">${r?.p ? `<img loading="lazy" src="${IMG}${w}${esc(r.p)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}<i class="mi">i</i></div>`;
 }
 const RATING_SHORT = { 普遍級: '普', 保護級: '護', 輔12級: '輔12', 輔15級: '輔15', 限制級: '限' };
@@ -542,8 +541,11 @@ function normTitle(s) {
 }
 function matchShowtimeFilm(m) {
   if (!ST.data) return null;
+  // 台中的片已經對到 TMDB 編號：直接用編號比對（經典榜的舊片不會被當成同名、名字開頭一樣的新片）
+  const byId = ST.data.films.find(f => RT.cache[f.id]?.id === m.id);
+  if (byId) return byId;
   const names = [m.title, m.original_title].map(normTitle).filter(Boolean);
-  const films = ST.data.films;
+  const films = ST.data.films.filter(f => !(RT.cache[f.id]?.id && RT.cache[f.id].id !== m.id));
   for (const n of names) {
     const f = films.find(f => normTitle(f.title) === n);
     if (f) return f;
@@ -571,7 +573,7 @@ function openShowtimes(filmId, push = true, opts = {}) {
   el.style.zIndex = ++sheetZ;
   el.hidden = false;
   document.body.style.overflow = 'hidden';
-  if (push) navPush({ ...navCur(), st: filmId });
+  if (push) navPush({ ...navCur(), st: filmId, top: 'st' });
   renderStSheet();
   el.scrollTop = 0;
 }
@@ -792,7 +794,7 @@ function renderHome() {
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: 'IMDb 評分・票房・歷史經典',
-    hot: ST.data ? `排片最多：${esc(hotList()[0]?.f.title || '')}` : '',
+    hot: ST.data ? `排片最多：${hotList()[0]?.f.title || ''}` : '',
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
   // 黑曜石影院風 Bento Grid：找電影、特殊廳用設計底圖，其他用發光線條圖示
@@ -1237,7 +1239,7 @@ function rateOf(fid) {
   return c;
 }
 async function tmdbMatch(f) {
-  const q = f.title.replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?|特別場|現場直播|LIVE.*)$/i, '').trim() || f.title;
+  const q = f.title.replace(/\s*[（(][^（）()]{1,2}語版[）)]$/, '').replace(/\s*(數位修復版?|4K.*修復版?|經典重映|重映版?|特別場|現場直播|LIVE.*)$/i, '').trim() || f.title;
   const data = await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' });
   const rs = data.results || [];
   const n = normTitle(q);
@@ -1313,6 +1315,9 @@ async function loadExtraRatings() {
   }
   XR.loading = false;
   if (state.view === 'rating') render();
+  // 介紹頁開著（評分還顯示「載入中」）：只重畫評分區
+  const box = $('#rate-box');
+  if (box && RBOX.d && state.detailId === RBOX.d.id) box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm);
 }
 // 全國票房（scripts/boxoffice.mjs 每天檢查官方開放資料，存成 data/boxoffice.json）
 const BO = { data: null, loading: false, at: 0 };
@@ -1526,7 +1531,8 @@ async function openClassic(tt) {
     try { c = CLZ.cache[tt] = await clFind(tt); save(LS.classic, CLZ.cache); }
     catch (e) { toast(errText(e)); return; }
   }
-  if (!c?.id) { window.open(`https://www.imdb.com/title/${tt}/`, '_blank', 'noopener'); return; }
+  // 查完才開網頁：iPhone 會擋掉不是手指直接觸發的新視窗，擋掉就在原頁開
+  if (!c?.id) { const u = `https://www.imdb.com/title/${tt}/`; const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; return; }
   openDetail(c.id);
 }
 const CL_DECADES = [['all', '全部'], ['2020', '2020 年代'], ['2010', '2010 年代'], ['2000', '2000 年代'], ['1990', '1990 年代'], ['old', '更早']];
@@ -1589,15 +1595,6 @@ function scoresOf(fid) {
   const mc = Number.isFinite(x.imdb?.mc) ? x.imdb.mc : null;
   return { tmdb, imdb, rt, mc, ptt, score: imdb?.v ?? tmdb?.v ?? null };   // IMDb 為主（評分人數多），沒有才用 TMDB
 }
-function scoreLine(sc) {
-  return [
-    sc.tmdb ? `<b class="score">★ ${sc.tmdb.v.toFixed(1)}</b> TMDB` : '',
-    sc.imdb ? `<b class="score imdb">IMDb ${sc.imdb.v.toFixed(1)}</b>` : '',
-    sc.mc != null ? `<b class="${mcClass(sc.mc)}">Metacritic ${sc.mc}</b>` : '',
-    sc.rt != null ? `<b class="rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}">${ico('tomato', 'tomato')}${sc.rt}%</b>` : '',
-    sc.ptt ? `<b class="ptt ${sc.ptt.pct >= 70 ? 'good' : sc.ptt.pct < 40 ? 'bad' : ''}">PTT 好評 ${sc.ptt.pct}%</b>（${sc.ptt.n} 篇）` : '',
-  ].filter(Boolean).join(' · ');
-}
 function renderRatingView() {
   const tabs = `<div class="seg">${[['rating', `${ico('star')} 好評`], ['box', `${ico('chart')} 票房`], ['classic', `${ico('film')} 經典`]].map(([v, t]) => `<button class="${(state.rateTab || 'rating') === v ? 'on' : ''}" data-action="rate-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
   if (state.rateTab === 'box') return tabs + renderBoxOffice();
@@ -1633,9 +1630,6 @@ function renderRatingList() {
     ].join('');
   };
   const row = (x, i) => {
-    const nx = x.next;
-    const [, m, d] = nx.d.split('-').map(Number);
-    const when = nx.d === today() ? nx.time : `${m}/${d} ${nx.time}`;
     const p = RT.cache[x.f.id]?.p;
     // 點海報、片名、評分 → 電影介紹；點最下面那行 → 時刻表
     return `<div class="rate-item pcard ${i != null && i < 3 ? 'top' : ''}" data-action="film-info" data-fallback="st" data-film="${esc(x.f.id)}">
@@ -1722,8 +1716,13 @@ function chipsHot() {
 const CREDIT = '<p class="credit">場次資料來自各影城官網與開眼電影網，實際場次以各影城官網為準。</p>';
 
 /* ===== 設定 ===== */
-function openSettings() {
+function openSettings(push = true) {
   const el = $('#settings');
+  if (el.hidden) {
+    el.style.zIndex = ++sheetZ;
+    // 設定頁也是一筆瀏覽紀錄：左滑返回時關掉設定，不會跑去換掉後面的頁面
+    if (push) navPush({ ...navCur(), settings: 1, top: 'settings' });
+  }
   el.hidden = false;
   document.body.style.overflow = 'hidden';
   const key = getKey();
@@ -1762,6 +1761,7 @@ function openSettings() {
     </div>`;
 }
 function closeSettings() {
+  if ($('#settings').hidden) return;
   $('#settings').hidden = true;
   $('#settings').innerHTML = '';
   if ($('#detail').hidden && $('#st-sheet').hidden) document.body.style.overflow = '';
@@ -1931,7 +1931,7 @@ document.addEventListener('click', e => {
   if (act === 'go') goView(a.dataset.view);
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
-  else if (act === 'close-settings') closeSettings();
+  else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
   else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
   else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
@@ -1986,7 +1986,7 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'import-form') {
     const p = parseSetup($('#import-text').value);
     if (!p) { toast('設定碼無效，請確認有完整複製'); return; }
-    if (confirmImport(p)) { toast('已匯入設定'); closeSettings(); openSettings(); }
+    if (confirmImport(p)) { toast('已匯入設定'); openSettings(false); }
     return;
   }
   if (e.target.id === 'key-form') saveKey($('#key-input').value);
@@ -1997,7 +1997,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('#settings').hidden) closeSettings();
+    if (!$('#settings').hidden) navCur().settings ? history.back() : closeSettings();
     else if (!$('#st-sheet').hidden) navCur().st ? history.back() : closeShowtimes();
     else if (!$('#detail').hidden) navCur().detail ? history.back() : closeDetail();
     else if (state.view !== 'home') history.back();
@@ -2052,10 +2052,16 @@ window.addEventListener('popstate', ev => {
   applyNav(st);
 });
 function applyNav(st) {
+  if (!st.settings) closeSettings();
   if (!st.st && !$('#st-sheet').hidden) closeShowtimes();
-  if (st.detail) { if (state.detailId !== st.detail) openDetail(st.detail, false); }
+  if (st.detail) { if (state.detailId !== st.detail || $('#detail').hidden) openDetail(st.detail, false); }
   else if (!$('#detail').hidden) closeDetail();
-  if (st.st && $('#st-sheet').hidden) openShowtimes(st.st, false);
+  // 時刻表 → 介紹 → 另一部片的時刻表，返回時要換回原本那部片
+  if (st.st && ($('#st-sheet').hidden || ST.filmId !== st.st)) openShowtimes(st.st, false);
+  if (st.settings && $('#settings').hidden) openSettings(false);
+  // 兩個頁面同時開著時，照原本的順序疊（後開的在上面）
+  const topEl = { st: '#st-sheet', detail: '#detail', settings: '#settings' }[st.top];
+  if (topEl && !$(topEl).hidden) $(topEl).style.zIndex = ++sheetZ;
   const v = st.view || 'home';
   if (v !== state.view || (st.th || null) !== state.th) {
     state.view = v; state.th = st.th || null;
@@ -2078,7 +2084,7 @@ $('#detail').addEventListener('scroll', e => {
   if (bar) bar.classList.toggle('solid', e.target.scrollTop > 140);
 }, { passive: true });
 
-$('#btn-settings').addEventListener('click', openSettings);
+$('#btn-settings').addEventListener('click', () => openSettings());
 $('#btn-back').addEventListener('click', () => history.back());
 handleSetupHash();
 history.replaceState({ view: 'home', idx: 0 }, '');

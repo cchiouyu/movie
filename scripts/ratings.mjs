@@ -81,8 +81,12 @@ async function imdbRating(info) {
   if (!OMDB_KEY) return null;
   const year = info.release?.slice(0, 4);
   let j = info.imdb ? await omdb({ i: info.imdb }) : null;
-  // 開眼的 IMDb 連結偶爾是錯的：片名、年份差太多就不採用
-  if (j && info.en && year && Math.abs(+j.Year?.slice(0, 4) - +year) > 2) j = null;
+  // 開眼的 IMDb 連結偶爾是錯的：片名對不上、年份又差很多才不採用
+  // （重映片的上映日期是這次重映的日期，年份本來就會差很多，片名對得上就照用，不然會被換成同名的新作品）
+  const enKey = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const a = enKey(j?.Title), b = enKey(info.en);
+  const sameTitle = a && b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a))));
+  if (j && info.en && year && Math.abs(+j.Year?.slice(0, 4) - +year) > 2 && !sameTitle) j = null;
   if (!j && info.en) j = await omdb({ t: info.en, y: year, type: 'movie' }) || await omdb({ t: info.en, type: 'movie' });
   if (!j) return null;
   const v = parseFloat(j.imdbRating);
