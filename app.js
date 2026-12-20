@@ -3,13 +3,12 @@
 // 首頁背景畫在 <html> 上，高度用整個畫面的高度（px）：iOS 主畫面 App 給的視窗高度常會少一截，
 // 固定定位的背景只畫到那裡，底下會露出一條黑色；<html> 的背景則會一路畫滿整個畫面
 const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-// 量一個固定定位的小方塊：讀 100lvh、安全區這類只有 CSS 才知道的值
-function cssProbe(css) {
+// 量一個固定定位的小方塊有多高：讀 100lvh 這類只有 CSS 才知道的值
+function cssHeight(h) {
   const d = document.createElement('div');
-  d.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;' + css;
+  d.style.cssText = `position:fixed;top:0;left:0;width:1px;height:${h};visibility:hidden;pointer-events:none`;
   document.documentElement.appendChild(d);
-  const cs = getComputedStyle(d);
-  const v = { h: Math.round(d.getBoundingClientRect().height), pt: parseFloat(cs.paddingTop) || 0, pb: parseFloat(cs.paddingBottom) || 0 };
+  const v = Math.round(d.getBoundingClientRect().height);
   d.remove();
   return v;
 }
@@ -22,7 +21,7 @@ function setScreenH() {
   //  - iPhone Duo 展開時：一直少 82，而且「螢幕尺寸」回報的是外螢幕，不能拿來用
   // 用 100lvh（主畫面 App 沒有網址列，等於整個畫面高）和螢幕高度補回來；差太多（iPad 分割畫面等）就照實際高度
   let h = ih;
-  const lv = cssProbe('height:100lvh').h || cssProbe('height:100vh').h;
+  const lv = cssHeight('100lvh') || cssHeight('100vh');
   if (lv > h && lv - ih <= 160) h = lv;
   const s = ih >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
   if (s > h && s - ih <= 120) h = s;
@@ -38,20 +37,6 @@ addEventListener('orientationchange', () => setTimeout(setScreenH, 300));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setScreenH(); });
 setTimeout(setScreenH, 500);
 setTimeout(setScreenH, 1500);
-
-// 畫面尺寸紀錄（設定頁最下面顯示）：不同手機的底部黑區問題，要看那支手機實際量到的數字
-function vpInfo() {
-  const de = document.documentElement;
-  const vv = window.visualViewport;
-  const sa = cssProbe('height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)');
-  return `視窗 ${innerWidth}×${innerHeight}・螢幕 ${screen.width}×${screen.height}・外框 ${outerWidth}×${outerHeight}`
-    + `・可視 ${vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'}・html ${de.clientWidth}×${de.clientHeight}`
-    + `・dvh ${cssProbe('height:100dvh').h} lvh ${cssProbe('height:100lvh').h} svh ${cssProbe('height:100svh').h} vh ${cssProbe('height:100vh').h}`
-    + `・安全區 ${sa.pt}/${sa.pb}・${STANDALONE ? '主畫面' : '瀏覽器'}・${devicePixelRatio}x`
-    + `・sh ${de.style.getPropertyValue('--sh') || '-'} apph ${de.style.getPropertyValue('--apph') || '-'}`;
-}
-const VP = { start: vpInfo(), later: '' };
-setTimeout(() => { VP.later = vpInfo(); }, 1500);
 
 /* ===== 設定 ===== */
 const TMDB = 'https://api.themoviedb.org/3';
@@ -120,7 +105,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.9';
+const APP_VERSION = '1.51.10';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1804,7 +1789,6 @@ function openSettings(push = true) {
       </div>
 
       <p class="credit">電影查詢 · 個人使用<br>電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-      <p class="credit" style="-webkit-user-select:text;user-select:text;word-break:break-all">畫面資訊（除錯用）<br>剛打開：${esc(VP.start)}<br>1.5 秒後：${esc(VP.later || '-')}<br>現在：${esc(vpInfo())}</p>
     </div>`;
 }
 function closeSettings() {
