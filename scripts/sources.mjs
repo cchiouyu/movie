@@ -170,8 +170,9 @@ export async function times() {
 
 /* ===== 威秀 vscinemas.com.tw（經代抓服務）===== */
 // 片名前面的括號標版本：(IMAX 夜貓場)、(TITAN 日)、(GC 數位)、(數位 國)…；沒有廳號
+// IV＝INFINITY VISION（迪士尼認證的大銀幕場次）
 const VS_TOKEN = {
-  數位: null, IV: null, DIG: null, '2D': null,
+  數位: null, IV: 'INFINITY VISION', DIG: null, '2D': null,
   IMAX: 'IMAX版', TITAN: 'TITAN廳', ATMOS: '杜比ATMOS廳', GC: 'Gold Class', '4DX': '4DX', MX4D: 'MX4D',
   國: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 粵: '粵語版', 中: '中文版',
 };

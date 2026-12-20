@@ -102,9 +102,10 @@ async function getShowtimesBootstrap() {
   return p;
 }
 
-// 秀泰的版本字串，例如「SCREENX 3D IV 英語」→ ['SCREENX', '3D', '英語版']
+// 秀泰的版本字串，例如「SCREENX 3D IV 英語」→ ['SCREENX', '3D', 'INFINITY VISION', '英語版']
+// IV＝INFINITY VISION（迪士尼認證的大銀幕場次，秀泰、威秀都用縮寫 IV）
 function stVersions(format) {
-  const MAP = { '數位': null, 'IV': null, 'ULTRA': 'ULTRA 4DX', '丹普': '丹普廳', 'LG_LED': 'LG LED' };
+  const MAP = { '數位': null, 'IV': 'INFINITY VISION', 'ULTRA': 'ULTRA 4DX', '丹普': '丹普廳', 'LG_LED': 'LG LED' };
   return String(format || '').replace(/LG LED Cinema/i, 'LG_LED').split(/\s+/).filter(Boolean)
     .map(t => t in MAP ? MAP[t] : /語$/.test(t) ? t + '版' : t)
     .filter(Boolean);
@@ -199,6 +200,7 @@ async function scrapeAtmovies(th, films, shows) {
 }
 
 const VERSION_ALIAS = [
+  [/^(IV|IV版|INFINITY ?VISION ?版?)$/i, 'INFINITY VISION'],
   [/^(DVA|Dolby ?Vision ?\+? ?(and )?Atmos|杜比視界.*全景聲)$/i, 'Dolby Vision+Atmos'],
 ];
 function normVersions(list) {

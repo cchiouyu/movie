@@ -83,7 +83,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.6';
+const APP_VERSION = '1.51.7';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1094,7 +1094,7 @@ const HALL_CATS = [
 ];
 // 特殊廳卡片的中文說明（不確定的寫保守一點）
 const HALL_DESC = {
-  IMAX: 'IMAX 大銀幕', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '新光超大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
+  IMAX: 'IMAX 大銀幕', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
   '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
   'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
   'Gold Class': '頂級沙發座椅＋餐飲', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅',
