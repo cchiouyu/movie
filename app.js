@@ -15,6 +15,35 @@ function setScreenH() {
 }
 setScreenH();
 addEventListener('resize', setScreenH);
+// 剛打開、從背景切回來、轉向或折疊手機（iPhone Duo）之後，視窗高度可能晚一點才算對：多量幾次
+addEventListener('pageshow', setScreenH);
+addEventListener('orientationchange', () => setTimeout(setScreenH, 300));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setScreenH(); });
+setTimeout(setScreenH, 500);
+setTimeout(setScreenH, 1500);
+
+// 畫面尺寸紀錄（設定頁最下面顯示）：不同手機的底部黑區問題，要看那支手機實際量到的數字
+function vpInfo() {
+  const de = document.documentElement;
+  const probe = css => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;' + css;
+    de.appendChild(d);
+    const cs = getComputedStyle(d);
+    const v = { h: Math.round(d.getBoundingClientRect().height), pt: parseFloat(cs.paddingTop) || 0, pb: parseFloat(cs.paddingBottom) || 0 };
+    d.remove();
+    return v;
+  };
+  const vv = window.visualViewport;
+  const sa = probe('height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)');
+  return `視窗 ${innerWidth}×${innerHeight}・螢幕 ${screen.width}×${screen.height}・外框 ${outerWidth}×${outerHeight}`
+    + `・可視 ${vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'}・html ${de.clientWidth}×${de.clientHeight}`
+    + `・dvh ${probe('height:100dvh').h} lvh ${probe('height:100lvh').h} svh ${probe('height:100svh').h} vh ${probe('height:100vh').h}`
+    + `・安全區 ${sa.pt}/${sa.pb}・${STANDALONE ? '主畫面' : '瀏覽器'}・${devicePixelRatio}x`
+    + `・sh ${de.style.getPropertyValue('--sh') || '-'} apph ${de.style.getPropertyValue('--apph') || '-'}`;
+}
+const VP = { start: vpInfo(), later: '' };
+setTimeout(() => { VP.later = vpInfo(); }, 1500);
 
 /* ===== 設定 ===== */
 const TMDB = 'https://api.themoviedb.org/3';
@@ -83,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.7';
+const APP_VERSION = '1.51.8';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1767,6 +1796,7 @@ function openSettings(push = true) {
       </div>
 
       <p class="credit">電影查詢 · 個人使用<br>電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p class="credit" style="-webkit-user-select:text;user-select:text;word-break:break-all">畫面資訊（除錯用）<br>剛打開：${esc(VP.start)}<br>1.5 秒後：${esc(VP.later || '-')}<br>現在：${esc(vpInfo())}</p>
     </div>`;
 }
 function closeSettings() {
