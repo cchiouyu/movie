@@ -1,17 +1,34 @@
 'use strict';
 
-// 首頁背景畫在 <html> 上，高度用螢幕高度（px）：iOS 主畫面 App 剛打開時，視窗高度會少算一截，
+// 首頁背景畫在 <html> 上，高度用整個畫面的高度（px）：iOS 主畫面 App 給的視窗高度常會少一截，
 // 固定定位的背景只畫到那裡，底下會露出一條黑色；<html> 的背景則會一路畫滿整個畫面
 const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+// 量一個固定定位的小方塊：讀 100lvh、安全區這類只有 CSS 才知道的值
+function cssProbe(css) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;' + css;
+  document.documentElement.appendChild(d);
+  const cs = getComputedStyle(d);
+  const v = { h: Math.round(d.getBoundingClientRect().height), pt: parseFloat(cs.paddingTop) || 0, pb: parseFloat(cs.paddingBottom) || 0 };
+  d.remove();
+  return v;
+}
 function setScreenH() {
   const root = document.documentElement.style;
-  root.setProperty('--sh', (STANDALONE ? Math.max(screen.height || 0, innerHeight) : innerHeight) + 'px');
-  if (!STANDALONE) return;
-  // 首頁的卡片也照螢幕高度排：剛開 App 時少算的那一截（約狀態列高度）不會變成底下一塊空的黑區
-  // 主畫面 App 是全螢幕（狀態列透明），所以螢幕高度就是畫面高度；差太多（iPad 分割畫面等）就照實際高度
   const ih = innerHeight;
+  if (!STANDALONE) { root.setProperty('--sh', ih + 'px'); return; }
+  // 主畫面 App 是全螢幕（狀態列透明），但 iOS 給的視窗高度常少一截（約狀態列高度），首頁卡片只排到那裡，底下空一塊黑的：
+  //  - 一般 iPhone：剛打開時少 60 左右，點進別頁再回來才正常
+  //  - iPhone Duo 展開時：一直少 82，而且「螢幕尺寸」回報的是外螢幕，不能拿來用
+  // 用 100lvh（主畫面 App 沒有網址列，等於整個畫面高）和螢幕高度補回來；差太多（iPad 分割畫面等）就照實際高度
+  let h = ih;
+  const lv = cssProbe('height:100lvh').h || cssProbe('height:100vh').h;
+  if (lv > h && lv - ih <= 160) h = lv;
   const s = ih >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  root.setProperty('--apph', (s > ih && s - ih <= 120 ? s : ih) + 'px');
+  if (s > h && s - ih <= 120) h = s;
+  root.setProperty('--apph', h + 'px');
+  root.setProperty('--vgap', (h - ih) + 'px');            // 少算的那一截：彈出頁面往下補滿
+  root.setProperty('--sh', Math.max(screen.height || 0, h) + 'px');
 }
 setScreenH();
 addEventListener('resize', setScreenH);
@@ -25,20 +42,11 @@ setTimeout(setScreenH, 1500);
 // 畫面尺寸紀錄（設定頁最下面顯示）：不同手機的底部黑區問題，要看那支手機實際量到的數字
 function vpInfo() {
   const de = document.documentElement;
-  const probe = css => {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;' + css;
-    de.appendChild(d);
-    const cs = getComputedStyle(d);
-    const v = { h: Math.round(d.getBoundingClientRect().height), pt: parseFloat(cs.paddingTop) || 0, pb: parseFloat(cs.paddingBottom) || 0 };
-    d.remove();
-    return v;
-  };
   const vv = window.visualViewport;
-  const sa = probe('height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)');
+  const sa = cssProbe('height:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)');
   return `視窗 ${innerWidth}×${innerHeight}・螢幕 ${screen.width}×${screen.height}・外框 ${outerWidth}×${outerHeight}`
     + `・可視 ${vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'}・html ${de.clientWidth}×${de.clientHeight}`
-    + `・dvh ${probe('height:100dvh').h} lvh ${probe('height:100lvh').h} svh ${probe('height:100svh').h} vh ${probe('height:100vh').h}`
+    + `・dvh ${cssProbe('height:100dvh').h} lvh ${cssProbe('height:100lvh').h} svh ${cssProbe('height:100svh').h} vh ${cssProbe('height:100vh').h}`
     + `・安全區 ${sa.pt}/${sa.pb}・${STANDALONE ? '主畫面' : '瀏覽器'}・${devicePixelRatio}x`
     + `・sh ${de.style.getPropertyValue('--sh') || '-'} apph ${de.style.getPropertyValue('--apph') || '-'}`;
 }
@@ -112,7 +120,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.8';
+const APP_VERSION = '1.51.9';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }

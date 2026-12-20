@@ -771,3 +771,5 @@ body.at-home::before { content: none; }
 /* v1.51.6：主畫面 App 剛打開時視窗高度少算一截，首頁卡片改照螢幕高度排到底（--apph 只有主畫面 App 才有） */
 body.at-home { height: var(--apph, 100dvh); }
 html:has(body.at-home) { overflow: hidden; }
+/* v1.51.9：主畫面 App 視窗高度少算的那一截（--vgap，只有主畫面 App 才有），彈出頁面往下補滿到螢幕底 */
+.sheet { bottom: calc(0px - var(--vgap, 0px)); }
