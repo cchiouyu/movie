@@ -868,3 +868,4 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .soon-grid .meta { min-height: 1.45em; line-height: 1.45; }   /* 沒有片長、原文片名時也留一行，同一排的日期才會對齊 */
 .soon-grid .halls { order: 1; }   /* 特殊廳標籤排在日期下面，沒有就不佔位置 */
 .soon-grid .halls:empty { display: none; }
+.rb.r-none { background: rgba(255,255,255,.94); color: #6c6c72; font-weight: 600; }

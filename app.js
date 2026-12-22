@@ -115,7 +115,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.53.0';
+const APP_VERSION = '1.53.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -346,7 +346,6 @@ function ratingsBoxHTML(d, stFilm) {
 }
 function detailHTML(d) {
   const tw = (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'TW');
-  const cert = tw?.release_dates?.find(x => x.certification)?.certification || '';
   const twRelease = tw?.release_dates?.find(x => x.type === 3)?.release_date?.slice(0, 10) || d.release_date;
   const videos = (d.videos?.results || []).filter(v => v.site === 'YouTube');
   // 官方預告片：中文優先，沒有就英文，再沒有就任何預告
@@ -368,6 +367,9 @@ function detailHTML(d) {
 
   const google = 'https://www.google.com/search?q=' + encodeURIComponent(`${d.title} 電影 場次 時刻表`);
   const stFilm = matchShowtimeFilm(d);
+  // 分級：場次資料 → 開眼近期上映 → TMDB（換成台灣的寫法）
+  const rawCert = tw?.release_dates?.find(x => x.certification)?.certification || '';
+  const cert = stFilm?.rating || soonInfo({ ...d, im: d.imdb_id })?.rating || twCert(rawCert) || rawCert;
   const stCount = stFilm ? upcomingShows(stFilm.id).length : 0;
   const stRow = !ST.data
     ? `<div class="row"><div class="grow"><div class="t">台中場次</div><div class="s">${ST.loading ? '場次資料載入中…' : '場次資料無法載入'}</div></div></div>`
@@ -933,6 +935,14 @@ function showRows(list, { film = true, theater = true, ver } = {}) {
 /* ----- 第一區：找電影（海報牆，Netflix 式橫向分類列） ----- */
 const GENRES = { 28: '動作', 12: '冒險', 16: '動畫', 35: '喜劇', 80: '犯罪', 99: '紀錄', 18: '劇情', 10751: '家庭', 14: '奇幻', 36: '歷史', 27: '恐怖', 10402: '音樂', 9648: '懸疑', 10749: '愛情', 878: '科幻', 53: '驚悚', 10752: '戰爭', 37: '西部', 10770: '電視電影' };
 const LANGS = { zh: '華語', cn: '粵語', en: '英語', ja: '日語', ko: '韓語', fr: '法語', es: '西語', de: '德語', it: '義語', th: '泰語', hi: '印度', ru: '俄語' };
+// 語言代碼 → 中文：常見的用上面的簡稱，其他的問系統（「印尼文」改成「印尼語」）
+let langDN; try { langDN = new Intl.DisplayNames(['zh-Hant-TW'], { type: 'language' }); } catch {}
+function langOf(c) {
+  if (!c) return '';
+  if (c === 'xx') return '無對白';
+  let n = LANGS[c]; if (!n) { try { n = langDN?.of(c)?.replace(/文$/, '語'); } catch {} }
+  return n || c.toUpperCase();
+}
 // 一部片在選定日期的摘要
 function filmSummary(fid, dayShows) {
   const f = ST.data.filmById[fid];
@@ -941,7 +951,7 @@ function filmSummary(fid, dayShows) {
   const halls = [...new Set(dayShows.flatMap(s => s.v.filter(v => verClass(v) === 'special').map(hallKey)))];
   const dub = [...new Set(dayShows.flatMap(s => s.v.filter(v => verClass(v) === 'lang')))];
   // 語言：原文（TMDB）＋有沒有國語配音；沒有 TMDB 資料時用場次上的版本標示
-  let lang = r && !r.none && r.ol ? (LANGS[r.ol] || r.ol.toUpperCase()) : '';
+  let lang = r && !r.none ? langOf(r.ol) : '';
   const mandarin = dub.some(x => /^(國|中)/.test(x));
   if (lang && lang !== '華語' && mandarin) lang += '/國語';
   if (!lang) lang = dub.map(x => x.replace(/版$/, '')).slice(0, 2).join('/');
@@ -1266,7 +1276,9 @@ async function loadSoon() {
     // 還沒有中文片名的：上次找過的直接用，其他的再去找（一次 6 部）；最多等 2 秒就先顯示，晚到的直接補在畫面上
     const todo = [];
     for (const m of list) {
-      if (!zhOk(m)) { const o = old.get(m.id); if (o && zhOk(o)) m.title = o.title; else todo.push(m); }
+      const o = old.get(m.id);
+      if (o) Object.assign(m, { rt: o.rt, cert: o.cert, im: o.im, ct: o.ct });   // 片長、分級先用上次查到的，看到那個月份時再更新
+      if (!zhOk(m)) { if (o && zhOk(o)) m.title = o.title; else todo.push(m); }
       m.title = s2t(m.title);
     }
     let late = false;
@@ -1277,15 +1289,83 @@ async function loadSoon() {
     await Promise.race([fix, new Promise(r => setTimeout(r, 2000))]);
     late = true;
     SOON.list = list; SOON.t = Date.now();
-    fix.then(() => { try { save(LS.soon, { list, t: SOON.t }); } catch {} });
+    fix.then(saveSoon);
   } catch (e) { SOON.error = e; SOON.errT = Date.now(); }
   SOON.loading = false;
   if (state.view === 'soon') render();
 }
+function saveSoon() { try { save(LS.soon, { list: SOON.list, t: SOON.t }); } catch {} }
+
+// 分級、片長：開眼（scripts/soon.mjs 每 6 小時更新，data/soon.json）優先，沒有再用 TMDB 的台灣分級
+const SF = { data: null, at: 0, loading: false };
+async function loadSoonInfo() {
+  if (SF.loading || Date.now() - SF.at < 3600e3) return;
+  SF.loading = true;
+  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'soon.json'))) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      SF.data = (await res.json()).films;
+      break;
+    } catch {}
+  }
+  SF.at = Date.now() - (SF.data ? 0 : 3570e3);   // 抓不到：半分鐘後再試
+  SF.loading = false;
+  (SOON.list || []).forEach(patchSoon);
+}
+// 開眼編號的數字部分就是 IMDb 編號（少數不是，改用片名比對，上映日期要相近，避免對到同名的片）
+function soonInfo(m) {
+  if (!SF.data) return null;
+  const im = +String(m.im || '').replace(/\D/g, '');
+  const zh = normTitle(m.title), en = normTitle(m.original_title);
+  return (im && SF.data.find(f => +f.id.replace(/\D/g, '') === im))
+    || SF.data.find(f => Math.abs(new Date(f.release) - new Date(m.release_date)) < 45 * 86400e3 && (normTitle(f.title) === zh || (f.en && normTitle(f.en) === en))) || null;
+}
+// TMDB 的台灣分級寫法不一：0+、6+、12+、15+、18+，或 G、P、PG12…、中文
+function twCert(c) {
+  const x = String(c || '').toUpperCase().replace(/[\s\-_+級]/g, '');
+  return { 0: '普遍級', G: '普遍級', 普: '普遍級', 普遍: '普遍級', 6: '保護級', P: '保護級', PG: '保護級', 護: '保護級', 保護: '保護級',
+    12: '輔12級', PG12: '輔12級', F2: '輔12級', 輔12: '輔12級', 15: '輔15級', PG15: '輔15級', F5: '輔15級', 輔15: '輔15級', 18: '限制級', R: '限制級', R18: '限制級', 限: '限制級', 限制: '限制級' }[x] || '';
+}
+const twReleases = d => (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'TW')?.release_dates || [];
+// 片長、台灣分級、IMDb 編號：只查畫面上這個月份的片（一次 6 部），一部一天查一次
+const soonAsked = new Set();
+async function enrichSoon(list) {
+  const todo = list.filter(m => !soonAsked.has(m.id) && !(Date.now() - m.ct < 20 * 3600e3));
+  if (!todo.length) return;
+  todo.forEach(m => soonAsked.add(m.id));
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let m; (m = todo.shift());) {
+      try {
+        const d = await tmdb(`/movie/${m.id}`, { append_to_response: 'release_dates' });
+        m.rt = d.runtime || 0; m.im = d.imdb_id || ''; m.cert = twReleases(d).map(x => twCert(x.certification)).find(Boolean) || ''; m.ct = Date.now();
+      } catch { soonAsked.delete(m.id); }
+      patchSoon(m);
+    }
+  }));
+  saveSoon();
+}
 const soonOrig = m => m.original_title && m.original_title !== m.title ? m.original_title : '';
+const soonMeta = m => { const rt = soonInfo(m)?.runtime || m.rt; return [langOf(m.original_language), rt ? `${rt}分` : ''].filter(Boolean).join(' · ') || ' '; };
+function soonBadge(m) {
+  const r = soonInfo(m)?.rating || m.cert, s = RATING_SHORT[r];
+  if (s) return `<span class="rb rate r-${s.replace(/\d+/, '')}">${s}</span>`;
+  return m.cert == null || !SF.data ? '' : '<span class="rb rate r-none">尚未分級</span>';   // 兩邊都查過了才寫
+}
+function soonCard(m, date) {
+  return `<button class="pcard" data-action="detail" data-id="${m.id}">
+        <div class="poster">${m.poster_path ? posterImg(m.poster_path) : `<div class="noimg ph">${PH_ICO}</div>`}<span class="s-rb">${soonBadge(m)}</span></div>
+        <div class="name">${esc(m.title)}</div>
+        <div class="meta s-or">${esc(soonOrig(m) || ' ')}</div>
+        <div class="meta s-lg">${esc(soonMeta(m))}</div>
+        <div class="meta"><b class="score">${date}上映</b></div>
+      </button>`;
+}
+// 晚到的片名、語言片長、分級直接補在畫面上的卡片，不重畫（海報不會閃）
 function patchSoon(m) {
-  const c = $(`#view .pcard[data-action="detail"][data-id="${m.id}"]`);
-  if (c) { $('.name', c).textContent = m.title; $('.meta', c).textContent = soonOrig(m) || ' '; }
+  const c = state.view === 'soon' && $(`#view .soon-grid .pcard[data-action="detail"][data-id="${m.id}"]`);
+  if (!c) return;
+  $('.name', c).textContent = m.title; $('.s-or', c).textContent = soonOrig(m) || ' '; $('.s-lg', c).textContent = soonMeta(m); $('.s-rb', c).innerHTML = soonBadge(m);
 }
 function renderSoonView() {
   const wait = needData();
@@ -1305,23 +1385,20 @@ function renderSoonView() {
   } else {
     ensureRatings();
     loadSoon();
+    loadSoonInfo();
     const t = today();
     // 已經在台中場次裡的片不重複列
     const have = new Set(ST.data.films.map(f => RT.cache[f.id]?.id).filter(Boolean));
-    items = (SOON.list || []).filter(m => m.release_date > t && !have.has(m.id)).map(m => ({ d: m.release_date, html: () => `<button class="pcard" data-action="detail" data-id="${m.id}">
-        <div class="poster">${m.poster_path ? posterImg(m.poster_path) : `<div class="noimg ph">${PH_ICO}</div>`}</div>
-        <div class="name">${esc(m.title)}</div>
-        <div class="meta">${esc(soonOrig(m) || ' ')}</div>
-        <div class="meta"><b class="score">${fmt(m.release_date)}上映</b></div>
-      </button>` }));
+    items = (SOON.list || []).filter(m => m.release_date > t && !have.has(m.id)).map(m => ({ d: m.release_date, m, html: () => soonCard(m, fmt(m.release_date)) }));
     if (!items.length) body = SOON.list ? '<div class="empty">目前沒有其他即將上映的片</div>'
       : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
-    hint = '日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。已經有台中場次的片不列在這一頁。';
+    hint = '日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。分級通常上映前一兩週才公布，還查不到的標「尚未分級」。已經有台中場次的片不列在這一頁。';
   }
   // 月份：只列有片的月份；選的月份這一頁沒有片時，看最近的月份
   const months = [...new Set(items.map(x => x.d.slice(0, 7)))].sort();
   const mon = months.includes(state.soonMonth) ? state.soonMonth : months[0];
   const list = items.filter(x => x.d.startsWith(mon));
+  if (tab === 'tw' && list.length) enrichSoon(list.map(x => x.m));
   const chips = months.length ? `<div class="chips">${months.map(m => `<button class="chip ${m === mon ? 'on' : ''}" data-action="soon-month" data-v="${m}">${+m.slice(5)}月 <span class="n">${items.filter(x => x.d.startsWith(m)).length}</span></button>`).join('')}</div>` : '';
   return `${seg}${chips}
     ${body || `<div class="pgrid soon-grid">${list.map(x => x.html()).join('')}</div>`}
