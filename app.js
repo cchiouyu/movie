@@ -115,7 +115,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.53.1';
+const APP_VERSION = '1.53.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1570,19 +1570,8 @@ async function runBoPosters() {
   BOP.running = false;
   if (state.view === 'rating' && state.rateTab === 'box') render();
 }
-// 前三名：金銀銅獎牌（帶緞帶）
-const METALS = { 1: ['#fff4c2', '#f0c24b', '#a8760c', '#6b4a05'], 2: ['#ffffff', '#cfd3da', '#7f8590', '#474b52'], 3: ['#ffe0c2', '#d48c50', '#8c4c1e', '#5a2e0e'] };
-function medal(n) {
-  const [hi, mid, lo, ink] = METALS[n];
-  return `<svg class="medal" viewBox="0 0 40 48" aria-label="第 ${n} 名">
-    <defs><radialGradient id="mg${n}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${hi}"/><stop offset=".5" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></radialGradient>
-      <linearGradient id="mr${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lo}"/><stop offset="1" stop-color="${mid}"/></linearGradient></defs>
-    <path d="M13 25 L6 45 L11 42 L15 47 L20 31 Z M27 25 L34 45 L29 42 L25 47 L20 31 Z" fill="url(#mr${n})"/>
-    <circle cx="20" cy="18" r="15" fill="url(#mg${n})"/>
-    <circle cx="20" cy="18" r="11.5" fill="none" stroke="${hi}" stroke-opacity=".7" stroke-width="1"/>
-    <text x="20" y="23.5" text-anchor="middle" font-size="15" font-weight="800" fill="${ink}" font-family="-apple-system, sans-serif">${n}</text>
-  </svg>`;
-}
+// 前三名：立體金銀銅獎牌（紅緞帶），跟首頁圖示同一套
+const medal = n => `<img class="medal" src="assets/3d/rank${n}.webp" alt="第 ${n} 名">`;
 // 票房榜：下一場膠囊（點了開時刻表）
 function nextPill(fid, nx, ths) {
   const [, m, d] = nx.d.split('-').map(Number);
@@ -1876,7 +1865,7 @@ function renderHotView() {
         ${miniPoster(g.f.id, i < 3 ? 'w185' : 'w92')}
         <div class="grow">
           <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
-          <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `（特殊廳 ${g.sp}）` : ''}</div>
+          <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `<span class="nb">（特殊廳 ${g.sp}）</span>` : ''}</div>
           <div class="bar"><i style="width:${Math.max(4, Math.round(val / top * 100))}%"></i></div>
           <div class="s">下一場 ${when}${(v => v != null ? ` · <span class="score"><i class="st">★</i> ${v.toFixed(1)}</span>` : '')(scoresOf(g.f.id).score)}</div>
         </div>
