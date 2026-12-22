@@ -207,12 +207,15 @@ function vieshow(codes) {
           if (!dm) continue;
           const d = inferDate(+dm[1], +dm[2]);
           const info = part.split('SessionTimeInfo')[1] || '';
-          for (const m of info.matchAll(/>\s*(\d{1,2}):(\d{2})\s*<br/g)) {
+          // 大部分影城的時間後面接 <br>；台南南紡沒有，另外認
+          let times = [...info.matchAll(/>\s*(\d{1,2}):(\d{2})\s*<br/g)];
+          if (!times.length) times = [...(info || part).matchAll(/>\s*(\d{1,2}):(\d{2})\s*(?:<|[（(]隔日)/g)];
+          for (const m of times) {
             out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels: [...labels], room: null, runtime: null });
           }
         }
       }
-      if (out.length === before) why.push(`${code}：${blocks.length} 部片、0 場，網頁 ${html.length} 字「${text(html).slice(0, 80)}」`);
+      if (out.length === before) why.push(`${code}：${blocks.length} 部片、0 場，網頁 ${html.length} 字「${(html.split('RealShowDate')[1] || html).replace(/\s+/g, ' ').slice(0, 700)}」`);
     }
     if (!found || !out.length) throw new Error(`威秀找不到場次（${why.join('；')}）`);
     return out;
