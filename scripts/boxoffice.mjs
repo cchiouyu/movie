@@ -21,6 +21,8 @@ if (prev?.end === end) { console.log(`官方資料還是 ${end}，沒有新的�
 // 上一期的累計（用片名＋上映日對應）
 const key = x => `${x.name}|${x.release}`;
 const last = new Map((prev?.films || []).map(f => [key(f), f]));
+// 官方標的日期（End）比實際收錄的內容晚，不能拿來判斷哪些是新片；改看上一期收錄到的最新上映日
+const lastNewest = (prev?.films || []).reduce((m, f) => f.release > m ? f.release : m, '');
 const cutoff = new Date(Date.parse(end) - KEEP_DAYS * 86400e3).toISOString().slice(0, 10);
 const films = src.List
   .map(x => ({
@@ -35,9 +37,9 @@ const films = src.List
   .filter(f => f.name && f.release >= cutoff)
   .map(f => {
     const p = last.get(key(f));
-    // 上一期就有：相減；上一期還沒有、但上一期之後才上映：整筆都算這一期
+    // 上一期就有：相減；上一期還沒有的新片：整筆都算這一期（比較舊、晚補登的片不算，免得好幾週的票房算成一週）
     if (p) return { ...f, week: Math.max(0, f.total - p.total), weekTickets: Math.max(0, f.totalTickets - p.totalTickets) };
-    if (prev?.end && f.release > prev.end) return { ...f, week: f.total, weekTickets: f.totalTickets };
+    if (lastNewest && f.release >= lastNewest) return { ...f, week: f.total, weekTickets: f.totalTickets };
     return f;
   })
   .sort((a, b) => b.total - a.total);
