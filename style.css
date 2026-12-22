@@ -284,28 +284,6 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 .room { font-size: 12px; color: var(--sub); margin-left: 4px; font-weight: 600; }
 .hint.cover { color: #ff9f0a; margin: 0 4px 10px; }
 
-/* 首頁五大區 */
-.tiles { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.tile {
-  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; text-align: left;
-  padding: 16px; border-radius: 18px; background: var(--card); color: #fff;
-  border: 1.5px solid var(--tc, rgba(255,255,255,.1));
-}
-.tile:active { opacity: .7; }
-.tile .ic { width: 56px; height: 56px; flex: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-.tile .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.tile .tt { font-size: 19px; font-weight: 800; color: #fff; }
-.tile .ts { font-size: 12.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile .chev { color: var(--sub); font-size: 22px; }
-/* 每區用自己圖示的主題色當框線 */
-.tile.t1 { --tc: rgba(90,169,255,.55); }   /* 找電影：藍 */
-.tile.t2 { --tc: rgba(48,209,160,.55); }   /* 找時段：綠 */
-.tile.t3 { --tc: rgba(217,160,74,.6); }    /* 找影城：金棕 */
-.tile.t4 { --tc: rgba(191,90,242,.6); }    /* 找特殊廳：紫 */
-.tile.t5 { --tc: rgba(255,204,64,.55); }   /* 找好評：金 */
-.tile.t6 { --tc: rgba(255,106,61,.6); }    /* 找熱門：橘紅 */
-.tile.t7 { --tc: rgba(79,195,220,.55); }   /* 找即將上映：青藍 */
-
 /* 影城區：每部片一張卡、時間排一排 */
 .fcard { display: flex; gap: 12px; background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
 .fcard:active { opacity: .75; }
@@ -388,12 +366,6 @@ textarea.input { resize: vertical; font-family: ui-monospace, Menlo, monospace; 
 body.at-home { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 body.at-home .topbar { flex: none; }
 body.at-home main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: max(env(safe-area-inset-bottom), 8px); }
-body.at-home .tiles { flex: 1; min-height: 0; margin-top: 4px; gap: clamp(6px, 1.1dvh, 12px); }
-body.at-home .tile { flex: 1 1 0; min-height: 58px; padding: 0 14px; gap: clamp(10px, 1.6dvh, 14px); }
-body.at-home .tile .ic { width: clamp(38px, 6.4dvh, 56px); height: clamp(38px, 6.4dvh, 56px); border-radius: clamp(10px, 1.6dvh, 14px); }
-body.at-home .tile .tt { font-size: clamp(16px, 2.3dvh, 19px); line-height: 1.2; }
-body.at-home .tile .ts { font-size: clamp(11.5px, 1.5dvh, 12.5px); }
-body.at-home .tile .grow { gap: 1px; }
 body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 
 /* 第八區：電影介紹入口 */
@@ -549,117 +521,12 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .next-pill.off { color: var(--sub); background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); box-shadow: none; cursor: inherit; }
 .next-pill.off span { color: #c8a868; }
 
-/* ===== 首頁：黑曜石暗黑影院風 Bento Grid（1-2-1-2-1）===== */
-body.at-home { background: #0B0D12; }
-body.at-home .topbar { background: #0B0D12; }
-body.at-home .topbar h1 { color: #F5F7FA; }
-.bento { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(96px, 1fr)) minmax(72px, .75fr); gap: 12px; margin-top: 6px; }
-.btile {
-  --glow: transparent;
-  position: relative; overflow: hidden; display: flex; text-align: left; font: inherit; color: #F5F7FA; cursor: pointer;
-  border-radius: 20px; padding: 16px;
-  background: radial-gradient(circle at 85% 90%, var(--glow), transparent 65%), linear-gradient(145deg, rgba(28,31,40,.85), rgba(16,18,24,.92));
-  border: 1px solid rgba(255,255,255,.09);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
-  transition: transform .15s ease, border-color .2s ease;
-}
-.btile:active { transform: scale(.98); border-color: rgba(255,255,255,.22); }
-.btile .gt { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; z-index: 1; }
-.btile .tt { font-size: clamp(17px, 2.4dvh, 20px); font-weight: 700; color: #F5F7FA; letter-spacing: .3px; }
-.btile .ts { font-size: 12px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.btile .gi { width: 28px; height: 28px; flex: none; }
-.btile.half { flex-direction: column; justify-content: space-between; }
-.btile.wide { grid-column: span 2; align-items: center; }
-/* 有設計底圖的兩張：圖靠右，左側漸層確保文字清楚 */
-.btile.art { background-size: cover; background-position: right center; background-repeat: no-repeat; }
-.btile.art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,13,18,.85) 0%, rgba(11,13,18,.45) 40%, transparent 70%); }
-.b-film { background-image: url(assets/card-movie.webp?v=2); }
-.b-hall { background-image: url(assets/card-special.webp); }
-.b-film .gt, .b-hall .gt { max-width: 55%; }
-.hchips { display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; margin-top: 4px; -webkit-mask: linear-gradient(90deg, #000 85%, transparent); mask: linear-gradient(90deg, #000 85%, transparent); }
-.hchip { flex: none; white-space: nowrap; font-size: 11px; color: #D1D5DB; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 2px 9px; background: rgba(11,13,18,.45); }
-/* 右下角氛圍光＋圖示發光 */
-.b-time { --glow: rgba(59,130,246,.28); }   .b-time .gi { filter: drop-shadow(0 0 8px rgba(96,165,250,.6)); }
-.b-theater { --glow: rgba(20,184,166,.25); } .b-theater .gi { filter: drop-shadow(0 0 8px rgba(45,212,191,.55)); }
-.b-hot { --glow: rgba(249,115,22,.28); }    .b-hot .gi { filter: drop-shadow(0 0 8px rgba(251,146,60,.6)); }
-.b-rating { --glow: rgba(234,179,8,.22); }  .b-rating .gi { filter: drop-shadow(0 0 8px rgba(251,191,36,.55)); }
-.b-soon { --glow: rgba(99,102,241,.28); }   .b-soon .gi { filter: drop-shadow(0 0 8px rgba(129,140,248,.6)); width: 30px; height: 30px; }
-/* 即將上映：電影票根，左右半圓撕票缺口 */
-.btile.ticket { justify-content: space-between; padding: 0 28px;
-  -webkit-mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
-  mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; }
-body.at-home main > .hint .linkbtn { color: #9CA3AF; text-decoration: underline; }
-@media (min-width: 600px) { .bento { max-width: 430px; width: 100%; margin-left: auto; margin-right: auto; } }
-body.at-home #btn-settings { color: #D1D5DB; }
-/* 小螢幕（舊款 iPhone SE）：卡片跟著可用高度縮，不被切掉 */
-.bento { grid-template-rows: repeat(4, minmax(0, 1fr)) minmax(0, .75fr); gap: clamp(8px, 1.4dvh, 12px); }
-.btile { padding: clamp(10px, 1.9dvh, 16px) 16px; }
-.btile .gi { width: clamp(22px, 3.3dvh, 28px); height: clamp(22px, 3.3dvh, 28px); }
-.btile .gt { gap: clamp(1px, .5dvh, 4px); }
-
-/* ===== v1.47：首頁改成參考圖的暖金毛玻璃風 ===== */
-body.at-home .topbar { background: transparent; }
-/* 背景光暈鋪在固定的一層上（上下多延伸），Safari 網址列縮放、回彈時底部不會露出沒有漸層的黑條 */
-html:has(body.at-home) { background: #08070b; }
-body.at-home { background: transparent; }
-body.at-home::before {
-  content: ''; position: fixed; left: 0; right: 0; top: -20vh; bottom: -20vh; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(55% 26% at 92% 22%, rgba(226,160,80,.40), transparent 70%),
-    radial-gradient(50% 30% at -8% 45%, rgba(105,82,190,.42), transparent 70%),
-    radial-gradient(55% 26% at 108% 62%, rgba(214,128,66,.34), transparent 70%),
-    radial-gradient(60% 28% at 8% 78%, rgba(72,82,172,.36), transparent 70%),
-    radial-gradient(45% 20% at 55% 50%, rgba(200,140,80,.12), transparent 70%),
-    #08070b;
-}
-body.at-home .topbar h1 { color: #f1e2c4; }
-body.at-home #btn-settings { color: #e0be82; }
-.btile {
-  color: #f3e5c8;
-  background:
-    radial-gradient(90% 120% at 100% 0%, rgba(255,205,140,.16), transparent 60%),
-    radial-gradient(80% 100% at 0% 100%, rgba(140,120,220,.10), transparent 60%),
-    linear-gradient(160deg, rgba(255,240,215,.10), rgba(255,240,215,.03) 55%, rgba(255,240,215,.05));
-  border: 1px solid rgba(240,205,150,.28);
-  box-shadow: inset 0 1px 0 rgba(255,245,225,.16), inset 0 -18px 30px rgba(0,0,0,.18), 0 8px 24px rgba(0,0,0,.35);
-}
-.btile:active { border-color: rgba(250,220,170,.5); }
-.btile .tt { color: #f3e2c2; }
-.btile .ts { color: rgba(235,215,180,.62); }
-.btile .gi { filter: drop-shadow(0 0 6px rgba(230,180,100,.3)) !important; }
-.b-soon .gi { opacity: .85; }
-.hchip { color: rgba(240,220,185,.8); border-color: rgba(240,210,160,.3); background: rgba(255,240,210,.05); }
-/* 設計底圖：圖檔已把黑底轉成透明（只留下光），直接疊在玻璃卡片上；不用混合模式，按壓時不會影響別張卡片 */
-.btile.art { background-image:
-    radial-gradient(90% 120% at 100% 0%, rgba(255,205,140,.10), transparent 60%),
-    linear-gradient(160deg, rgba(255,240,215,.08), rgba(255,240,215,.025) 55%, rgba(255,240,215,.04)); }
-.btile.art::before { content: none; }
-.btile.art::after { content: ''; position: absolute; inset: 0; background-size: cover; background-position: right center; background-repeat: no-repeat; pointer-events: none; }
-.b-film::after { background-image: url(assets/card-movie.webp?v=2); }
-.b-hall::after { background-image: url(assets/card-special-gold.webp?v=4); }
-.btile .gt { z-index: 2; }
-body.at-home main > .hint { color: rgba(235,215,180,.5); }
-body.at-home main > .hint .linkbtn { color: #e0be82; }
-
 /* ===== 按壓回饋：碰到就微縮、變暗，放開彈回 ===== */
 .pfx { transition: transform .22s cubic-bezier(.2, .8, .2, 1), filter .22s ease; }
 .pfx.pressed { transform: scale(.97); filter: brightness(.78); transition-duration: .08s; }
 /* 很寬的整列（場次列、清單列）縮小幅度小一點，看起來比較自然 */
-.list .pfx.pressed, .bo-row.pfx.pressed, .rate-item.pfx.pressed, .btile.wide.pfx.pressed { transform: scale(.985); }
+.list .pfx.pressed, .bo-row.pfx.pressed, .rate-item.pfx.pressed { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .pfx.pressed { transform: none; } }
-/* v1.48.2：特殊廳銀幕縮小靠右；廳別膠囊放不下就換第二列，不跟銀幕重疊 */
-
-.b-hall .gt { max-width: 62%; }
-.b-hall .hchips { flex-wrap: wrap; row-gap: 6px; max-height: 52px; -webkit-mask: none; mask: none; }
-.btile.b-hall::after { background-size: auto 110%; background-position: right -8px center; }
-.b-hall .gt { max-width: 60%; }
-
-/* v1.48.3 */
-.btile.b-hall::after { background-position: right 14px center; }
-/* v1.48.5：首頁特殊廳廳種膠囊字小一點 */
-.b-hall .hchip { font-size: 10px; padding: 1px 7px; letter-spacing: .2px; }
-.b-hall .hchips { gap: 5px; row-gap: 5px; max-height: 46px; }
-
 /* ===== v1.50：內頁黑金風（美編素材包第一階段；首頁維持原樣） ===== */
 :root {
   --bg: #0d0b08; --card: #17130d; --card2: #241d13; --sep: rgba(201,162,75,.16);
@@ -669,8 +536,6 @@ body.at-home main > .hint .linkbtn { color: #e0be82; }
 }
 html { background: #040301; }
 body { background: transparent; }
-body:not(.at-home)::before { content: ''; position: fixed; left: 0; right: 0; top: -20vh; bottom: -20vh; z-index: -1; pointer-events: none;
-  background: url(assets/ui/bg.webp) right top / 100% auto no-repeat, #040301; }
 body:not(.at-home) .topbar { background: transparent; }
 body:not(.at-home) .topbar h1 { color: var(--text); }
 body:not(.at-home) #btn-settings { color: var(--gold); background: rgba(201,162,75,.1); border: 1px solid rgba(201,162,75,.25); }
@@ -754,22 +619,241 @@ a, .linkbtn { color: var(--gold); }
 .bo-row .next-pill { border-radius: 14px; flex-wrap: wrap; column-gap: 0; row-gap: 2px; }
 .bo-row .next-pill em { font-style: normal; white-space: nowrap; }
 .bo-row .next-pill > span { white-space: nowrap; margin-left: 6px; }
-/* v1.51.4：首頁光暈改畫在 <html> 上（剛開 App 時底部不會露出黑條）；位置、大小跟原本那層一樣（上下各多 20%） */
-html:has(body.at-home) {
-  background-color: #08070b;
-  background-image:
-    radial-gradient(55% 26% at 92% 22%, rgba(226,160,80,.40), transparent 70%),
-    radial-gradient(50% 30% at -8% 45%, rgba(105,82,190,.42), transparent 70%),
-    radial-gradient(55% 26% at 108% 62%, rgba(214,128,66,.34), transparent 70%),
-    radial-gradient(60% 28% at 8% 78%, rgba(72,82,172,.36), transparent 70%),
-    radial-gradient(45% 20% at 55% 50%, rgba(200,140,80,.12), transparent 70%);
-  background-repeat: no-repeat;
-  background-size: 100% calc(var(--sh, 100vh) * 1.4);
-  background-position: 0 calc(var(--sh, 100vh) * -0.2);
-}
-body.at-home::before { content: none; }
 /* v1.51.6：主畫面 App 剛打開時視窗高度少算一截，首頁卡片改照螢幕高度排到底（--apph 只有主畫面 App 才有） */
 body.at-home { height: var(--apph, 100dvh); }
 html:has(body.at-home) { overflow: hidden; }
 /* v1.51.9：主畫面 App 視窗高度少算的那一截（--vgap，只有主畫面 App 才有），彈出頁面往下補滿到螢幕底 */
 .sheet { bottom: calc(0px - var(--vgap, 0px)); }
+
+/* ===== v1.52：全站淺色版（淺灰底、白卡片、黑字、3D 圖示） ===== */
+:root {
+  --bg: #f3f3f2; --card: #fff; --card2: #f4f4f5; --sep: #ececee;
+  --text: #0c0c0d; --sub: #77777d; --gold: #2f68d8; --blue: #2f68d8; --red: #d23f31; --yellow: #0c0c0d; --green: #1e8a3c;
+  color-scheme: light;
+  --cardbg: #fff; --cardbd: 0;
+  --sh1: 0 1px 2px rgba(20,20,30,.04), 0 8px 22px rgba(20,20,30,.045);
+}
+html { background: #f3f3f2; }
+.st { font-style: normal; color: #f0c23c; }
+
+/* 標題列 */
+body:not(.at-home) .topbar { background: linear-gradient(#f3f3f2 82%, rgba(243,243,242,0)); align-items: center; padding-left: 14px; padding-right: 16px; padding-bottom: 12px; }
+body:not(.at-home) .topbar h1 { font-size: 25px; letter-spacing: 0; padding: 2px 0; display: flex; align-items: center; gap: 9px; overflow: visible; }
+.t-pic { height: 38px; width: auto; max-width: 56px; object-fit: contain; }
+.t-pic.p-glasses { height: 26px; } .t-pic.p-camera { height: 36px; }
+body:not(.at-home) .topbar .back { width: 40px; height: 40px; margin: 0 11px 0 0; background: #fff; color: #0c0c0d; box-shadow: var(--sh1); }
+.topbar .back svg { width: 21px; height: 21px; margin-left: -2px; }
+body:not(.at-home) #btn-settings { width: 40px; height: 40px; background: #fff; color: #0c0c0d; border: 0; box-shadow: var(--sh1); }
+main { padding-left: 14px; padding-right: 14px; }
+
+/* 膠囊：未選白底、已選黑底 */
+.chip { background: #fff; border: 0; color: #0c0c0d; padding: 8px 14px; min-height: 36px; font-weight: 500; box-shadow: 0 1px 2px rgba(20,20,30,.05); }
+.chip .n { color: #8b8b90; }
+.chip.on, .chip.v-special.on { background: #0c0c0d; color: #fff; }
+.chip.on .n { color: rgba(255,255,255,.62); }
+.chip.v-special:not(.on) { background: #ddf3de; color: #14301a; }
+.chip.v-special:not(.on) .n { color: #4d7a56; }
+.seg { background: #e8e8ea; border: 0; border-radius: 14px; padding: 4px; }
+.seg button { border-radius: 11px; color: #6c6c72; padding: 8px 0; }
+.seg button.on { background: #fff; color: #0c0c0d; box-shadow: 0 1px 3px rgba(20,20,30,.12); }
+
+/* 清單與卡片 */
+.list, .fcard, .thcard, .notice, .rate-item.pcard, .bo-row { background: #fff !important; border: 0 !important; border-radius: 22px !important; box-shadow: var(--sh1) !important; }
+.notice p, .overview { color: #3a3a3f; }
+.row { padding: 13px 16px; border-bottom: 1px solid #f0f0f1; }
+.section-label { color: #77777d; font-weight: 600; text-transform: none; }
+.sec-h b { font-size: 19px; }
+.hour-label { background: #f7f7f8; color: #77777d; padding: 7px 16px; border-bottom: 0; }
+.searchbox { background: #fff; border: 0; border-radius: 999px; padding: 2px 16px; box-shadow: var(--sh1); }
+.more-btn { background: #fff; border-radius: 999px; color: #0c0c0d; box-shadow: var(--sh1); }
+.select { background-color: #fff; border-radius: 13px; padding: 10px 32px 10px 14px; box-shadow: 0 1px 2px rgba(20,20,30,.05); }
+.input { background: #fff; box-shadow: var(--sh1); }
+.chev { color: #b4b4b9; }
+
+/* 標籤：特殊廳淺綠、其他淺灰 */
+.tag { border: 0 !important; background: #f0f0f2 !important; color: #6c6c72 !important; border-radius: 6px; padding: 3px 7px; }
+.tag.special { background: #ddf3de !important; color: #14301a !important; }
+.rb { filter: none; background: #4fb868; border-radius: 5px; }
+.rb.r-護 { background: #5b8dec; } .rb.r-輔 { background: #f3db6c; color: #3d3000; } .rb.r-限 { background: #db5e4b; }
+.soon { color: #1e8a3c; font-weight: 600; }
+.hint.cover { color: #a35a00; }
+
+/* 海報 */
+.poster, .mini, .bo-poster { background: #ececee; }
+.pcard .poster { border-radius: 16px; box-shadow: 0 1px 2px rgba(20,20,30,.08), 0 8px 18px rgba(20,20,30,.09); }
+.mini { border-radius: 10px; }
+.noimg.ph, .mini .ph, .pcard .poster .noimg, .rate-item .poster .noimg { background: #ececee; color: #b4b4b9; }
+.mini .mi { background: rgba(255,255,255,.92); color: #0c0c0d; border: 0; }
+.pcard .info-pill { background: rgba(255,255,255,.94); color: #0c0c0d; border: 0; padding: 3px 8px; top: 7px; right: 7px; }
+.badge { background: rgba(255,255,255,.94); color: #0c0c0d; font-weight: 700; border-radius: 9px; padding: 3px 7px; }
+.pcard .badge { left: 7px; bottom: 7px; } .pcard .rate { left: 7px; top: 7px; }
+.shelf { margin-left: -14px; margin-right: -14px; }
+.shelf h3::before { content: none; }
+.pcard .halls { height: 20px; margin-top: 4px; }
+.pcard .halls span { border: 0; background: #ddf3de; color: #14301a; border-radius: 6px; padding: 0 6px; line-height: 19px; font-weight: 600; }
+.pcard .halls span.more { background: #f0f0f2; color: #6c6c72; }
+
+/* 時間：黑色粗體；特殊廳淺綠底 */
+.tchip { background: #f4f4f5; border-radius: 12px; min-width: 60px; }
+.tchip.sp { background: #ddf3de; box-shadow: none; color: #14301a; }
+.tchip.sp small, .tchip small.hl { color: #2c6b3a; }
+.fcard { padding: 13px; margin-bottom: 10px; }
+.thcard { padding: 17px; }
+.thcard .nm { font-weight: 700; }
+.film-row .nt { color: #0c0c0d; }
+
+/* 特殊廳卡片 */
+.hcard { border-radius: 20px; background: #fff; border: 0; padding: 12px 14px; min-height: 80px; box-shadow: var(--sh1); }
+.hcard .hc-n { color: #1e8a3c; }
+.hcard .hc-ico { display: none; }
+.hcard .hc-t, .hcard .hc-d { padding-right: 0; }
+.hcard.on { background: #0c0c0d; box-shadow: none; }
+.hcard.on .hc-t { color: #fff; } .hcard.on .hc-d { color: rgba(255,255,255,.66); } .hcard.on .hc-n { color: #9be0a6; }
+
+/* 熱門 */
+.hot-row.top3 { background: none; }
+.hot-row.top3 .mini { border-radius: 14px; }
+.hot-row .bar, .bo-bar { height: 7px; border-radius: 4px; background: #f0f0f2; }
+.hot-row .bar i { background: #db5e4b !important; border-radius: 4px; box-shadow: none; }
+.hot-row:not(.top3) .bar i { background: #eab0a7 !important; }
+.info-btn { color: #0c0c0d; background: #f4f4f5; font-size: 17px; }
+.medal { filter: drop-shadow(0 1px 2px rgba(0,0,0,.28)); }
+
+/* 好評、票房、經典 */
+.score, .score.imdb, .hot-row .score, .rate-row .score { color: #0c0c0d; font-weight: 700; }
+.rc, .rate-item .rc { background: #f6f6f7 !important; border: 0 !important; border-radius: 13px; padding: 8px 10px; }
+.rate-card { background: #fff !important; border: 0 !important; border-radius: 18px; padding: 12px 14px; box-shadow: var(--sh1); }
+.rc.na .v, .rate-card .v.na { color: #c2c2c7; }
+.rt.fresh { color: #d23f31; } .rt.rotten { color: #6b8e23; }
+.ptt.good, .mc.good { color: #1e8a3c; } .ptt.bad, .mc.bad { color: #d23f31; } .mc.mid { color: #a37500; }
+.next-cell, .rate-item .next-cell.compact { background: #e8effd !important; border: 0 !important; border-radius: 13px; padding: 8px 10px; }
+.next-cell .v { color: #2356bd; } .next-cell .k { color: #5b6f97; }
+.rate-item .rank, .bo-poster > .rank { background: rgba(255,255,255,.94); color: #0c0c0d; border: 0; }
+.bo-bar i { background: #f3db6c !important; box-shadow: none; }
+.bo-row:not(.top) .bo-bar i { background: #f7e9ab !important; }
+.next-pill { background: #e8effd; border: 0; color: #2356bd; box-shadow: none; padding: 6px 12px; }
+.next-pill b { color: #2356bd; } .next-pill span { color: #5b6f97; }
+.next-pill.off { background: #f4f4f5; color: #77777d; } .next-pill.off span { color: #2f68d8; }
+
+/* 電影介紹、時刻表、設定（全螢幕頁） */
+.sheet { background: #f3f3f2; }
+.sheet-bar.solid { background: rgba(243,243,242,.92); }
+.round-btn { width: 40px; height: 40px; border-radius: 20px; background: #fff; color: #0c0c0d; box-shadow: var(--sh1); backdrop-filter: none; -webkit-backdrop-filter: none; font-size: 22px; }
+.sheet-bar { padding-left: 14px; padding-right: 14px; }
+.backdrop { background-color: #e4e4e6; margin-top: calc(-54px - max(env(safe-area-inset-top), 12px) - 14px); height: calc(250px + env(safe-area-inset-top)); }
+.backdrop::after { background: linear-gradient(to bottom, rgba(243,243,242,0) 45%, #f3f3f2 99%); }
+.d-head .poster { border-radius: 18px; box-shadow: 0 10px 26px rgba(20,20,30,.22); }
+.d-title { font-weight: 700; }
+.d-meta { color: #55555b; }
+.pill { border: 0; background: #e6e6e8; padding: 2px 7px; font-weight: 600; }
+.genres span { background: #fff; color: #0c0c0d; padding: 6px 12px; box-shadow: 0 1px 2px rgba(20,20,30,.05); }
+.btn { border-radius: 999px; background: #0c0c0d; color: #fff; padding: 13px 16px; }
+.btn.secondary { background: #fff; color: #0c0c0d; box-shadow: var(--sh1); }
+.cast .ph { background-color: #e6e6e8; }
+.st-link .t { color: #0c0c0d !important; }
+.st-film .mini { width: 66px; height: 99px; border-radius: 14px; }
+.spinner { border-color: #e0e0e3; border-top-color: #0c0c0d; }
+.qr { box-shadow: var(--sh1); }
+.chip .n { color: #717177; }
+.chip.on .n { color: rgba(255,255,255,.7); }
+.rb { background: #2f8f48; } .rb.r-護 { background: #3f74d8; } .rb.r-限 { background: #d23f31; }
+.rt.rotten { color: #5c7a1c; }
+.bo-poster span:not(.rank) { color: #77777d; text-shadow: none; }
+.mini span:not(.ph):not(.mi) { color: #77777d; text-shadow: none; }
+.hcard .hc-ico { display: block; width: 34px; right: 12px; top: 12px; filter: brightness(0); opacity: .8; }
+.hcard .hc-t { padding-right: 38px; } .hcard .hc-d { padding-right: 20px; }
+.hcard.on .hc-ico { filter: brightness(0) invert(1); }
+.next-pill.off { white-space: nowrap; }
+.bo-list { margin-top: 12px; }
+.rate-item.pcard .poster { border-radius: 0; box-shadow: none; }
+.rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 360px) { .btn { padding: 12px 8px; font-size: 14px; white-space: nowrap; } .rc .k { font-size: 10.5px; white-space: nowrap; } .rate-item .rc { padding: 7px 8px; } }
+@media (max-width: 360px) { .next-cell.compact .k { font-size: 9.5px; letter-spacing: -.3px; } }
+
+/* ----- 首頁：白卡片＋3D 物件 ----- */
+body.at-home { background: transparent; color: #0c0c0d; }
+body.at-home .topbar { background: transparent; padding-left: 20px; padding-right: 16px; align-items: center; }
+body.at-home .topbar h1 { color: #0c0c0d; font-size: 27px; letter-spacing: 0; }
+body.at-home .topbar .logo { filter: none; margin-bottom: 0; }
+body.at-home #btn-settings { width: 40px; height: 40px; color: #0c0c0d; background: #fff; box-shadow: 0 1px 2px rgba(20,20,30,.05), 0 6px 18px rgba(20,20,30,.05); }
+body.at-home main { padding-left: 14px; padding-right: 14px; }
+body.at-home main > .hint { color: #8b8b90; margin-top: 10px; }
+body.at-home main > .hint .linkbtn { color: #0c0c0d; text-decoration: underline; }
+
+.hgrid { flex: 1; min-height: 0; display: grid; gap: clamp(8px, 1.3dvh, 11px); margin-top: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .98fr) minmax(0, 1.04fr) minmax(0, .74fr);
+  grid-template-areas: "film time" "film theater" "hall hall" "hot rating" "soon soon"; }
+.c-film { grid-area: film; } .c-time { grid-area: time; } .c-theater { grid-area: theater; } .c-hall { grid-area: hall; }
+.c-hot { grid-area: hot; } .c-rating { grid-area: rating; } .c-soon { grid-area: soon; }
+@media (min-width: 600px) { .hgrid { max-width: 460px; width: 100%; margin-left: auto; margin-right: auto; } }
+
+.hcell { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-align: left;
+  background: #fff; border-radius: 24px; padding: 14px 15px; color: #0c0c0d;
+  box-shadow: 0 1px 2px rgba(20,20,30,.04), 0 8px 22px rgba(20,20,30,.045); }
+.hcell .gt { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; }
+.hcell .tt { font-size: clamp(16px, 2.2dvh, 19px); font-weight: 650; line-height: 1.25; }
+.hcell .ts { font-size: 12px; line-height: 1.4; color: #85858a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h-obj { display: block; object-fit: contain; }
+.h-inset { display: grid; place-items: center; background: #f4f4f5; border-radius: 17px; min-height: 0; overflow: hidden; }
+
+/* 選電影：大卡，灰底框裡放放映機 */
+.c-film { padding: 8px; }
+.c-film .h-inset { flex: 1; }
+.c-film .h-obj { width: 88%; max-height: 86%; }
+.h-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 4px 6px 9px; }
+.h-go { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #0c0c0d; display: grid; place-items: center; }
+.h-go svg { width: 19px; height: 19px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 選時段：每小時場數，藍色是接下來 3 小時 */
+.h-bars { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 5px; margin-bottom: 10px; }
+.h-bars i { flex: 1; border-radius: 5px; background: #ececee; }
+.h-bars i.on { background: #5b8dec; }
+
+/* 選影城、選熱門：物件在右上角 */
+.c-theater .h-obj, .c-hot .h-obj { position: absolute; right: 12px; top: 10px; height: 60%; }
+
+/* 選特殊廳 */
+.c-hall { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 17px; }
+.c-hall .gt { flex: 1; justify-content: center; gap: 9px; }
+.c-hall .h-inset { flex: none; width: 43%; }
+.c-hall .h-obj { width: 84%; max-height: 84%; }
+.h-chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 53px; overflow: hidden; }
+.h-chip { font-size: 11px; font-weight: 550; line-height: 1; padding: 6px 9px; border-radius: 8px; background: #ddf3de; color: #14301a; white-space: nowrap; }
+
+/* 選好評 */
+.h-stars { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.h-stars svg { width: 19%; fill: #f3db6c; stroke: #f3db6c; stroke-width: 2.4; stroke-linejoin: round; }
+
+/* 即將上映：票根 */
+.c-soon { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 0 0 22px; box-shadow: none;
+  -webkit-mask: radial-gradient(circle 9px at calc(100% - 104px) 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at calc(100% - 104px) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+  mask: radial-gradient(circle 9px at calc(100% - 104px) 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 9px at calc(100% - 104px) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; }
+.h-stub { flex: none; width: 104px; align-self: stretch; display: grid; place-items: center; position: relative; }
+.h-stub::before { content: ''; position: absolute; left: -1px; top: 16px; bottom: 16px; border-left: 2px dotted #dcdcdf; }
+.c-soon .h-obj { height: clamp(44px, 8.2dvh, 72px); }
+.hcell { padding: 14px 12px 14px 17px; }
+.c-film { padding: 8px; } .c-hall { padding: 8px 8px 8px 17px; } .c-soon { padding: 0 0 0 17px; }
+.c-film .h-obj { width: 92%; }
+.c-rating .ts { letter-spacing: -.5px; }
+.h-bars, .h-stars { margin-right: 5px; }
+@media (max-height: 620px) {
+  .hcell { padding-top: 9px; padding-bottom: 10px; border-radius: 20px; }
+  .c-film { padding: 7px; } .c-hall { padding: 7px 7px 7px 17px; } .c-soon { padding: 0 0 0 17px; }
+  .hcell .ts { font-size: 11px; letter-spacing: -.3px; }
+  .h-foot { padding: 7px 2px 3px 10px; } .h-go { display: none; }
+  .c-theater .h-obj, .c-hot .h-obj { height: 50%; top: 7px; right: 10px; }
+  .h-bars { margin-bottom: 5px; } .h-bars i { border-radius: 3px; }
+  .h-chips { flex-wrap: nowrap; } .h-chip { font-size: 10px; padding: 5px 7px; } .c-hall .gt { gap: 6px; } .c-hall .h-inset { width: 36%; }
+  .h-chip:nth-child(n+3) { display: none; }
+}
+/* 放映機縮小一點，四周多留白 */
+.c-film .h-obj { width: 68%; max-height: 65%; }
+
+/* 按壓：淺色底只要稍微變暗 */
+.pfx.pressed { filter: brightness(.94); }
+/* 狀態列（時間、電量）：之前加到主畫面的 App 是透明狀態列＋白字，在淺色底上會看不到，墊一條黑底（下緣圓角）；
+   重新加到主畫面之後是淺色狀態列＋黑字，app.js 不會加 .sb-dark */
+html.sb-dark body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #0c0c0d; z-index: 2147483000; pointer-events: none; }
+html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); height: 18px; z-index: 2147483000; pointer-events: none;
+  background: radial-gradient(circle at 18px 18px, #0000 17.5px, #0c0c0d 18px) left top / 18px 18px no-repeat, radial-gradient(circle at 0 18px, #0000 17.5px, #0c0c0d 18px) right top / 18px 18px no-repeat; }

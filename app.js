@@ -21,10 +21,17 @@ function setScreenH() {
   //  - iPhone Duo 展開時：一直少 82，而且「螢幕尺寸」回報的是外螢幕，不能拿來用
   // 用 100lvh（主畫面 App 沒有網址列，等於整個畫面高）和螢幕高度補回來；差太多（iPad 分割畫面等）就照實際高度
   let h = ih;
-  const lv = cssHeight('100lvh') || cssHeight('100vh');
-  if (lv > h && lv - ih <= 160) h = lv;
-  const s = ih >= innerWidth ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  if (s > h && s - ih <= 120) h = s;
+  // 只有「透明狀態列」（之前加到主畫面的）才補：這時上方安全距離 > 0。v1.52 之後重新加的是淺色狀態列＋黑字，
+  // 畫面本來就從狀態列下面開始，100lvh 和螢幕高度都會多算一截，照實際高度就好
+  const bar = cssHeight('env(safe-area-inset-top)');
+  const portrait = ih >= innerWidth;
+  document.documentElement.classList.toggle('sb-dark', bar > 0);
+  if (bar || !portrait) {
+    const lv = cssHeight('100lvh') || cssHeight('100vh');
+    if (lv > h && lv - ih <= 160) h = lv;
+    const s = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    if (s > h && s - ih <= 120) h = s;
+  }
   root.setProperty('--apph', h + 'px');
   root.setProperty('--vgap', (h - ih) + 'px');            // 少算的那一截：彈出頁面往下補滿
   root.setProperty('--sh', Math.max(screen.height || 0, h) + 'px');
@@ -105,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.51.10';
+const APP_VERSION = '1.52.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -280,7 +287,7 @@ function ratingsBoxHTML(d, stFilm) {
       ? ['IMDb', x.imdb.v.toFixed(1), 'score imdb', `${num(x.imdb.n || 0)} 人評分${(x.imdb.n || 0) < MIN_VOTES ? '・人數少' : ''}`]
       : ['IMDb', '—', 'na', none],
     d.vote_count > 0
-      ? ['TMDB', `★ ${d.vote_average.toFixed(1)}`, 'score', `${num(d.vote_count)} 人評分${d.vote_count < MIN_VOTES ? '・人數少' : ''}`]
+      ? ['TMDB', `<i class="st">★</i> ${d.vote_average.toFixed(1)}`, 'score', `${num(d.vote_count)} 人評分${d.vote_count < MIN_VOTES ? '・人數少' : ''}`]
       : ['TMDB', '—', 'na', '尚無評分'],
     Number.isFinite(x.imdb?.rt)
       ? ['爛番茄', `${ico('tomato', 'tomato')}${x.imdb.rt}%`, `rt ${x.imdb.rt >= 60 ? 'fresh' : 'rotten'}`, x.imdb.rt >= 60 ? '影評：新鮮' : '影評：爛番茄']
@@ -340,7 +347,7 @@ function detailHTML(d) {
     twRelease ? `<span>${fmtDate(twRelease)}</span>` : '',
     runtime ? `<span>${runtime}</span>` : '',
     cert ? `<span class="pill">${esc(cert)}</span>` : '',
-    d.vote_average ? `<span class="score">★ ${d.vote_average.toFixed(1)}</span>` : '',
+    d.vote_average ? `<span class="score"><i class="st">★</i> ${d.vote_average.toFixed(1)}</span>` : '',
   ].filter(Boolean).join('');
 
   return `${sheetBar('')}
@@ -750,6 +757,8 @@ function renderPage() {
   $('#title').textContent = VIEWS[v].title;
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
+  const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'glasses', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
+  $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp" alt="">` : '');
   const view = $('#view');
   if (v === 'film') {
     // 有輸入框：輸入框已存在時只更新結果，避免打字時鍵盤被收起
@@ -828,29 +837,27 @@ function renderHome() {
     hot: ST.data ? `排片最多：${hotList()[0]?.f.title || ''}` : '',
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
-  // 黑曜石影院風 Bento Grid：找電影、特殊廳用設計底圖，其他用發光線條圖示
-  const G = (d, color) => `<svg class="gi" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const icons = {
-    time: G('<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/>', 'url(#goldg)'),
-    theater: G('<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V21M2.5 21h12"/><path d="M7 8h1.5M10 8h1.5M7 11.5h1.5M10 11.5h1.5M7 15h1.5M10 15h1.5M8 21v-3h2v3"/><path d="M18 21s-3.5-3.6-3.5-6.3a3.5 3.5 0 0 1 7 0C21.5 17.4 18 21 18 21z"/><circle cx="18" cy="14.6" r="1.2"/>', 'url(#goldg)'),
-    hot: G('<path d="M12 21.5c-4 0-6.8-2.7-6.8-6.4 0-3.3 2.2-5.4 3.6-7.6.6 1.6 1.4 2.6 2.4 3.1-.2-3.2 1.2-6.2 3.4-8.1-.1 2.9 1 5 2.5 7.2 1.1 1.6 1.8 3.4 1.8 5.4 0 3.7-2.9 6.4-6.9 6.4z"/><path d="M12 21.5c-1.9 0-3.2-1.3-3.2-3.1 0-1.9 1.6-3.1 2.4-4.6.9 1.3 1.6 1.7 2.4 2.1.6.5 1.6 1.4 1.6 2.6 0 1.8-1.3 3-3.2 3z"/>', 'url(#goldg)'),
-    rating: G('<path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9L3.4 9.4l6-.7z"/>', 'url(#goldg)'),
-    soon: G('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle cx="8" cy="13.2" r=".6"/><circle cx="12" cy="13.2" r=".6"/><circle cx="16" cy="13.2" r=".6"/><circle cx="8" cy="16.8" r=".6"/><circle cx="12" cy="16.8" r=".6"/>', 'url(#goldg)'),
-  };
-  const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="hchip">${esc(h)}</span>`).join('') : `<span class="ts">${esc(info.hall)}</span>`;
+  // 接下來 9 小時，每小時幾場；前 3 根（藍色）加起來就是「接下來 3 小時有 N 場」
+  const now = Date.now(), per = Array(9).fill(0);
+  for (const s of up) { const h = Math.floor((s.start - now) / 3600e3); if (h < 9) per[Math.max(0, h)]++; }
+  const top = Math.max(1, ...per);
+  const bars = `<span class="h-bars" aria-hidden="true">${per.map((n, i) => `<i class="${i < 3 ? 'on' : ''}" style="height:${Math.max(9, Math.round(n / top * 100))}%"></i>`).join('')}</span>`;
+  const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.62 5.5 6 .78-4.4 4.16 1.12 5.96L12 16.7l-5.34 2.9 1.12-5.96-4.4-4.16 6-.78z"/></svg>';
+  const pic = k => `<img class="h-obj" src="assets/3d/${k}.webp" alt="">`;
+  const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="h-chip">${esc(h)}</span>`).join('') : `<span class="ts">${esc(info.hall)}</span>`;
   const txt = k => `<span class="gt"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>`;
-  const T = (k, inner, cls = '') => `<button class="btile b-${k} ${cls}" data-action="go" data-view="${k}">${inner}</button>`;
+  const T = (k, inner) => `<button class="hcell c-${k}" data-action="go" data-view="${k}">${inner}</button>`;
   const tiles = [
-    T('film', txt('film'), 'wide art'),
-    T('time', `${icons.time}${txt('time')}`, 'half'),
-    T('theater', `${icons.theater}${txt('theater')}`, 'half'),
-    T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="hchips">${hallChips}</span></span>`, 'wide art'),
-    T('hot', `${icons.hot}${txt('hot')}`, 'half'),
-    T('rating', `${icons.rating}${txt('rating')}`, 'half'),
-    T('soon', `${txt('soon')}${icons.soon}`, 'wide ticket'),
+    T('film', `<span class="h-inset">${pic('camera')}</span><span class="h-foot">${txt('film')}<span class="h-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span></span>`),
+    T('time', `${bars}${txt('time')}`),
+    T('theater', `${pic('seat')}${txt('theater')}`),
+    T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="h-chips">${hallChips}</span></span><span class="h-inset">${pic('glasses')}</span>`),
+    T('hot', `${pic('popcorn')}${txt('hot')}`),
+    T('rating', `<span class="h-stars">${star.repeat(5)}</span>${txt('rating')}`),
+    T('soon', `${txt('soon')}<span class="h-stub">${pic('clapper')}</span>`),
   ].join('');
   const upd = ST.data ? new Date(ST.data.updated) : null;
-  return `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="goldg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e3b8"/><stop offset=".55" stop-color="#d6ad68"/><stop offset="1" stop-color="#a87a3a"/></linearGradient></defs></svg><div class="bento">${tiles}</div>
+  return `<div class="hgrid">${tiles}</div>
     ${ST.error && !ST.data ? '<p class="hint" style="color:var(--red)">場次資料無法載入</p>' : ''}
     ${upd ? `<p class="hint" style="text-align:center">場次更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)} · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button> · v${APP_VERSION}</p>` : `<p class="hint" style="text-align:center">v${APP_VERSION}</p>`}`;
 }
@@ -915,7 +922,7 @@ function posterCard(x, { dateNote = '' } = {}) {
       <div class="poster">${img}
         <span class="info-pill" data-action="film-info" data-film="${esc(f.id)}">介紹</span>
         ${rs ? `<span class="rb rate r-${rs.replace(/\d+/, '')}">${rs}</span>` : ''}
-        ${(v => v != null ? `<span class="badge">★ ${v.toFixed(1)}</span>` : '')(scoresOf(f.id).score)}
+        ${(v => v != null ? `<span class="badge"><i class="st">★</i> ${v.toFixed(1)}</span>` : '')(scoresOf(f.id).score)}
       </div>
       <div class="name">${esc(f.title)}</div>
       <div class="meta">${esc(meta || ' ')}</div>
@@ -1645,7 +1652,7 @@ function renderRatingList() {
   const shown = rated.filter(x => x.sc.score >= state.minRating);
   const unrated = films.filter(x => x.sc.score == null).sort((a, b) => (b.sc.ptt?.pct ?? -1) - (a.sc.ptt?.pct ?? -1));
   const levels = [0, 6, 7, 7.5, 8];
-  const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `★ ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.sc.score >= l).length}</span></button>`).join('')}</div>`;
+  const chips = `<div class="chips">${levels.map(l => `<button class="chip ${l === state.minRating ? 'on' : ''}" data-action="min-rating" data-v="${l}">${l ? `<i class="st">★</i> ${l} 以上` : '全部'} <span class="n">${rated.filter(x => x.sc.score >= l).length}</span></button>`).join('')}</div>`;
   // 每部片固定四格（TMDB、IMDb、爛番茄、PTT），沒有分數的格子顯示「—」，上下對齊比較好比
   const cell = (k, v, cls, sub, link) => !v && link
     ? `<a class="rc na link" data-action="ext" href="${esc(link.url)}" target="_blank" rel="noopener"><div class="k">${k}<span class="arr">›</span></div><div class="v">—</div>${link.fresh ? '<div class="sub">新片</div>' : ''}</a>`
@@ -1654,7 +1661,7 @@ function renderRatingList() {
     const l = extLinks(f.id, f.title), fresh = isNewRelease(f.id);
     return [
     cell('IMDb', sc.imdb && sc.imdb.v.toFixed(1), 'score imdb', sc.imdb ? `${num(sc.imdb.n)} 人` : '', { url: l.imdb, fresh }),
-    cell('TMDB', sc.tmdb && `★ ${sc.tmdb.v.toFixed(1)}`, 'score', sc.tmdb ? `${num(sc.tmdb.n)} 人` : ''),
+    cell('TMDB', sc.tmdb && `<i class="st">★</i> ${sc.tmdb.v.toFixed(1)}`, 'score', sc.tmdb ? `${num(sc.tmdb.n)} 人` : ''),
     cell('爛番茄', sc.rt != null && `${ico('tomato', 'tomato')}${sc.rt}%`, `rt ${sc.rt >= 60 ? 'fresh' : 'rotten'}`, '', { url: l.rt, fresh }),
     cell('Metacritic', sc.mc != null && `${sc.mc}`, mcClass(sc.mc), '', { url: l.mc, fresh }),
     cell('PTT 好評', sc.ptt && `${sc.ptt.pct}%`, `ptt ${sc.ptt?.pct >= 70 ? 'good' : sc.ptt?.pct < 40 ? 'bad' : ''}`, sc.ptt ? `${sc.ptt.n} 篇` : ''),
@@ -1730,7 +1737,7 @@ function renderHotView() {
           <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
           <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `（特殊廳 ${g.sp}）` : ''}</div>
           <div class="bar"><i style="width:${Math.max(4, Math.round(val / top * 100))}%"></i></div>
-          <div class="s">下一場 ${when}${(v => v != null ? ` · <span class="score">★ ${v.toFixed(1)}</span>` : '')(scoresOf(g.f.id).score)}</div>
+          <div class="s">下一場 ${when}${(v => v != null ? ` · <span class="score"><i class="st">★</i> ${v.toFixed(1)}</span>` : '')(scoresOf(g.f.id).score)}</div>
         </div>
         ${r?.id ? `<button class="info-btn" data-action="detail" data-id="${r.id}" aria-label="電影介紹">ⓘ</button>` : ''}
       </div>`;
