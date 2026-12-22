@@ -7,7 +7,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 
-const SHOWTIMES = new URL('../data/taichung.json', import.meta.url);
+const SHOWTIMES = ['taichung', 'taipei', 'tainan'].map(a => new URL(`../data/${a}.json`, import.meta.url));
 const OUT = new URL('../data/ratings.json', import.meta.url);
 const UA = 'Mozilla/5.0 (personal movie rating viewer; once a day)';
 const OMDB_KEY = process.env.OMDB_KEY || '';
@@ -185,7 +185,17 @@ async function pttScore(title, startDate, film) {
 
 /* ---------- 主程式 ---------- */
 async function main() {
-  const st = JSON.parse(await readFile(SHOWTIMES, 'utf8'));
+  // 三個區域在演的片合在一起，同一部片只查一次
+  const st = { films: [] };
+  const got = new Set(), all = [], dup = new Map();
+  for (const u of SHOWTIMES) {
+    let d; try { d = JSON.parse(await readFile(u, 'utf8')); } catch (e) { console.warn(`讀不到 ${u.pathname}`); continue; }
+    for (const f of d.films) if (!got.has(f.id)) { got.add(f.id); all.push(f); }
+  }
+  // 同一部片有的區域是開眼編號（f…）、有的只有官網編號（o…、st…）：只查開眼那筆，另一筆直接共用結果
+  const atm = new Map(all.filter(f => /^f/.test(f.id)).map(f => [f.title, f.id]));
+  for (const f of all) { if (!/^f/.test(f.id) && atm.has(f.title)) dup.set(f.id, atm.get(f.title)); else st.films.push(f); }
+  if (!st.films.length) throw new Error('沒有任何區域的場次資料');
   let prev = {};
   try { prev = JSON.parse(await readFile(OUT, 'utf8')).films || {}; } catch {}
   const films = {};
@@ -207,7 +217,13 @@ async function main() {
       out.info = fresh ? old.info : await atmoviesInfo(f.id, f.title);
       out.infoAt = fresh ? old.infoAt : Date.now();
     } catch (e) { out.info = old.info || {}; out.infoAt = old.infoAt || 0; fails.push(`開眼 ${f.title}: ${e.message}`); }
-    try { out.imdb = withDataset(await imdbRating(out.info), out.info) ?? old.imdb ?? null; }
+    try {
+      // OMDb 免費額度一天 1,000 次：上映一個月內、分數還沒齊的片每次都查，其他的一天查一次（IMDb 分數每次都用資料集更新，不受影響）
+      const full = old.imdb?.id && old.imdb.rt != null && old.imdb.mc != null;
+      const isNew = Date.now() - Date.parse(out.info.release || f.since || 0) < 30 * 86400e3;
+      if (old.imdbAt && old.title === f.title && (full || !isNew) && Date.now() - old.imdbAt < 22 * 3600e3) { out.imdb = withDataset(old.imdb, out.info) ?? null; out.imdbAt = old.imdbAt; }
+      else { out.imdb = withDataset(await imdbRating(out.info), out.info) ?? old.imdb ?? null; if (OMDB_KEY) out.imdbAt = Date.now(); }
+    }
     catch (e) { out.imdb = old.imdb ?? null; fails.push(`OMDb ${f.title}: ${e.message}`); }
     try {
       const start = out.info.release || f.since || new Date().toISOString().slice(0, 10);
@@ -220,7 +236,8 @@ async function main() {
     films[f.id] = out;
     console.log(`${f.title}｜IMDb ${out.imdb?.v ?? '-'}｜爛番茄 ${out.imdb?.rt ?? '-'}｜Metacritic ${out.imdb?.mc ?? '-'}｜PTT ${out.ptt ? `${out.ptt.pct ?? '-'}% (${out.ptt.n} 篇：好 ${out.ptt.pos}／普 ${out.ptt.neu}／負 ${out.ptt.neg}) [${out.ptt.q.join('、')}]` : '失敗'}`);
   }
-  // 台中下檔的片：評分保留半年（介紹頁還看得到），IMDb 分數用資料集免費更新，不再查 OMDb、PTT
+  // 三個區域都下檔的片：評分保留半年（介紹頁還看得到），IMDb 分數用資料集免費更新，不再查 OMDb、PTT
+  for (const [id, src] of dup) films[id] = { ...films[src] };
   let kept = 0;
   for (const [fid, old] of Object.entries(prev)) {
     if (films[fid]) continue;

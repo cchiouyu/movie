@@ -1,14 +1,20 @@
-// 抓取台中場次，輸出 data/taichung.json
+// 抓取台北（含新北）、台中、台南的場次，各存成一個檔：data/taipei.json、data/taichung.json、data/tainan.json
 // - 秀泰影城：直接讀秀泰官網的公開資料（有確切廳號，也有較多天的場次）
 // - 日日新、親親、時代：各自的官網（scripts/sources.mjs），官網有的日期用官網，沒有的日期用開眼
+// - 威秀：官網（經台灣代抓服務）
 // - 其他影城：開眼電影網
-// 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs
+// 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs [taipei|taichung|tainan …]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { OFFICIAL } from './sources.mjs';
 
 const BASE = 'https://www.atmovies.com.tw';
-const AREA = { id: 'a04', name: '台中' };
-const OUT = new URL('../data/taichung.json', import.meta.url);
+// id：開眼的區域代號（台北區包含新北）；exclude：不收的二輪戲院，早就上映過的片會被當成「即將上映」
+const AREAS = {
+  taichung: { id: 'a04', name: '台中', exclude: ['全球影城'] },
+  taipei: { id: 'a02', name: '台北', exclude: ['景美佳佳戲院'] },
+  tainan: { id: 'a06', name: '台南', exclude: ['全美戲院'] },
+};
+let AREA = null, OUT = null;   // 現在抓的區域（main 依序設定）
 const RATINGS = new URL('../data/ratings.json', import.meta.url);
 // 片名以外的英文片名（秀泰的 nameAlternative），用來合併不同來源的同一部片
 const EN_TITLE = new Map();
@@ -49,7 +55,7 @@ const text = s => s
 function parseTheaters(html) {
   const list = [];
   const seen = new Set();
-  const re = new RegExp(`<a[^>]+href="/showtime/(t\\d+)/${AREA.id}/"[^>]*>([\\s\\S]*?)</a>`, 'g');
+  const re = new RegExp(`<a[^>]+href="/showtime/(t\\w+)/${AREA.id}/"[^>]*>([\\s\\S]*?)</a>`, 'g');
   for (const m of html.matchAll(re)) {
     if (seen.has(m[1])) continue;
     seen.add(m[1]);
@@ -89,6 +95,8 @@ function parseTheaterPage(html, theaterId) {
 }
 
 const normName = s => String(s || '').replace(/\s|影城|戲院/g, '');
+// 秀泰官網叫「台北欣欣秀泰」、開眼叫「欣欣秀泰」：比對時不看開頭的城市名
+const stName = s => normName(s).replace(/^台[北中南]/, '');
 // 比對片名時忽略標點、空白，並把常見異體字視為相同
 const normTitle = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
@@ -214,9 +222,13 @@ function normVersions(list) {
       if (pre) { out.push(pre[1]); part = pre[2]; }
       const suf = part.match(/^(.+?)((?:[\u4e00-\u9fff]{1,2}語|中英文|中文|英文|日文|黑白)版)$/);
       if (suf && /[A-Za-z]/.test(suf[1])) { part = suf[1]; out.push(suf[2]); }
+      // 「IV 4DX」「IV 3D版」「Dolby Cinema INFINIT…」（開眼會截斷）：INFINITY VISION 和另一種規格分開
+      const iv = part.match(/^IV\s+(.+)$/i) || part.match(/^(Dolby ?Cinema)\s*INFINIT.*$/i);
+      if (iv) { part = iv[1].replace(/^3D版$/, '3D'); out.push('INFINITY VISION'); }
       // 「LUXE-3D」「MX4D-3D」
       const dim = part.match(/^(.+?)[-－]([23]D)$/i);
       if (dim) { part = dim[1]; out.push(dim[2].toUpperCase()); }
+      if (/^K.*修復版?$/.test(part)) part = '4' + part;   // 開眼偶爾把「4K」的 4 切掉
       for (const [re, name] of VERSION_ALIAS) if (re.test(part)) part = name;
       out.push(part);
     }
@@ -224,13 +236,15 @@ function normVersions(list) {
   return [...new Set(out)].filter(v => !/^2D$/i.test(v));
 }
 
-async function main() {
+let bootP = null;   // 秀泰官網的資料一次就有全台灣，三個區域共用
+async function scrapeArea(area) {
+  AREA = AREAS[area]; OUT = new URL(`../data/${area}.json`, import.meta.url);
+  EN_TITLE.clear();
+  console.log(`\n===== ${AREA.name} =====`);
   let prev = null;
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
 
-  // 不收的影城：全球影城是二輪戲院，早就上映過的片會被當成「即將上映」
-  const EXCLUDE = ['全球影城'];
-  const theaters = parseTheaters(await get(`/showtime/${AREA.id}/`)).filter(t => !EXCLUDE.some(n => normName(n) === normName(t.name)));
+  const theaters = parseTheaters(await get(`/showtime/${AREA.id}/`)).filter(t => !AREA.exclude.some(n => normName(n) === normName(t.name)));
   if (!theaters.length) throw new Error('找不到任何影城，網頁格式可能改了');
   console.log(`影城 ${theaters.length} 間`);
 
@@ -242,20 +256,22 @@ async function main() {
   let boot = null;
   const stCorp = new Map();
   try {
-    boot = await getShowtimesBootstrap();
+    boot = await (bootP ||= getShowtimesBootstrap());
     for (const c of boot.corporations || []) {
-      const th = theaters.find(t => normName(t.name) === normName(c.name));
+      const th = theaters.find(t => stName(t.name) === stName(c.name));
       if (th) stCorp.set(th.id, c.id);
     }
-    console.log(`秀泰官網：對應到 ${stCorp.size} 間台中影城`);
+    console.log(`秀泰官網：對應到 ${stCorp.size} 間${AREA.name}影城`);
   } catch (e) {
     console.warn(`秀泰官網讀取失敗，改用開眼：${e.message}`);
   }
 
   // 先抓開眼（秀泰的留到後面，好讓片名能對應到開眼的電影）
-  const later = [];
-  for (const th of theaters) {
-    if (stCorp.has(th.id)) { later.push(th); continue; }
+  // 開眼每頁要等 2～3 秒，兩間兩間抓（每頁之後仍會停一下），台北 30 幾間才不會太久
+  const later = theaters.filter(th => stCorp.has(th.id));
+  const queue = theaters.filter(th => !stCorp.has(th.id));
+  const worker = async () => { for (let th; (th = queue.shift());) await oneAtmovies(th); };
+  const oneAtmovies = async th => {
     try {
       await scrapeAtmovies(th, films, shows);
     } catch (e) {
@@ -271,7 +287,8 @@ async function main() {
         }
       }
     }
-  }
+  };
+  await Promise.all([worker(), worker()]);
 
   for (const th of later) {
     const corpId = stCorp.get(th.id);
@@ -401,7 +418,7 @@ async function main() {
   }
   const data = {
     area: AREA.name,
-    source: '開眼電影網 atmovies.com.tw、秀泰／日日新／親親／時代官網',
+    source: '開眼電影網 atmovies.com.tw、各影城官網',
     updated: new Date().toISOString(),
     ...content,
   };
@@ -410,4 +427,19 @@ async function main() {
   console.log(`完成：${data.films.length} 部電影、${uniq.length} 場${failed.length ? `，失敗 ${failed.join('、')}` : ''}`);
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+// 一個區域失敗不影響其他區域（舊資料保留）；最後才回報失敗
+const want = process.argv.slice(2).filter(k => AREAS[k]);
+let bad = 0;
+for (const k of want.length ? want : Object.keys(AREAS)) {
+  try { await scrapeArea(k); } catch (e) { bad++; console.error(`✗ ${AREAS[k].name}：`, e); }
+}
+// 各區有場次的影城數、片數：App 選擇區域的選單用（不用把三個區域的場次都下載）
+const counts = {};
+for (const k of Object.keys(AREAS)) {
+  try {
+    const d = JSON.parse(await readFile(new URL(`../data/${k}.json`, import.meta.url), 'utf8'));
+    counts[k] = { theaters: new Set(d.shows.map(s => s.t)).size, films: d.films.length };
+  } catch {}
+}
+await writeFile(new URL('../data/areas.json', import.meta.url), JSON.stringify(counts) + '\n');
+if (bad) process.exit(1);

@@ -179,10 +179,11 @@ const VS_TOKEN = {
 function vieshow(codes) {
   return async function () {
     const out = [];
+    let found = 0;
     for (const code of codes) {
       const html = await fetchRelay('https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes', { method: 'POST', form: { CinemaCode: code } });
       const blocks = html.split(/class="col-xs-12 LangTW MovieName">/).slice(1);
-      if (!blocks.length) throw new Error(`威秀 ${code}：找不到電影`);
+      found += blocks.length;   // 同一間分成好幾個代碼時（例如 Gold Class 另外列），有的可能剛好沒有場次
       for (const b of blocks) {
         let raw = text(b.slice(0, b.indexOf('</strong>')));
         const labels = [];
@@ -210,6 +211,7 @@ function vieshow(codes) {
         }
       }
     }
+    if (!found) throw new Error(`威秀 ${codes.join('、')}：找不到電影`);
     return out;
   };
 }
@@ -348,4 +350,17 @@ export const OFFICIAL = {
   '台中豐原in89豪華影城': { name: 'in89官網', fn: in89, site: 'https://www.in89cinemax.com/film_list.aspx?TheaterId=15' },
   '台中新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas, site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1003' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
+  // 台北（含新北）、台南的威秀：代碼來自威秀官網場次頁的影城選單
+  '台北信義威秀': { name: '威秀官網', fn: vieshow(['TP']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  'MUVIE CINEMAS台北松仁威秀': { name: '威秀官網', fn: vieshow(['MU', 'MUC']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台北南港LaLaport威秀影城': { name: '威秀官網', fn: vieshow(['NL']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台北京站威秀': { name: '威秀官網', fn: vieshow(['QS']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台北西門威秀影城': { name: '威秀官網', fn: vieshow(['TX']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '板橋大遠百威秀影城': { name: '威秀官網', fn: vieshow(['BQ']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '林口三井OUTLET威秀影城': { name: '威秀官網', fn: vieshow(['LK']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '中和環球威秀影城': { name: '威秀官網', fn: vieshow(['GM']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '新店裕隆城威秀影城': { name: '威秀官網', fn: vieshow(['HU']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台南大遠百威秀影城': { name: '威秀官網', fn: vieshow(['TN']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台南南紡威秀影城': { name: '威秀官網', fn: vieshow(['NF', 'NFGC']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
+  '台南FOCUS威秀影城': { name: '威秀官網', fn: vieshow(['FC']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
 };

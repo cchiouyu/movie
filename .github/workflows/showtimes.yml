@@ -1,4 +1,4 @@
-name: 更新台中場次
+name: 更新場次（台北、台中、台南）
 
 on:
   schedule:
@@ -16,13 +16,16 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: 抓取場次
+        id: scrape
+        # 有一個區域失敗時，其他區域抓到的照樣提交（下一步），最後才把這次執行標成失敗
+        continue-on-error: true
         run: node scripts/scrape.mjs
         env:
           # 台灣機房的代抓服務（relay/），用來抓威秀、王牌；沒設定時這幾間改用開眼
@@ -32,12 +35,15 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/taichung.json
+          git add data/taipei.json data/taichung.json data/tainan.json data/areas.json
           if git diff --cached --quiet; then
             echo "場次沒有變動"
             exit 0
           fi
-          git commit -m "更新台中場次"
+          git commit -m "更新場次"
           # 這段時間可能有別的更新推上來（評分、程式修改），先接上最新版再推，最多試 3 次
           for i in 1 2 3; do git pull --rebase -q origin main && git push && exit 0; sleep 5; done
           exit 1
+      - name: 有區域抓取失敗
+        if: steps.scrape.outcome == 'failure'
+        run: exit 1

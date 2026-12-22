@@ -2,15 +2,17 @@
 
 個人使用的電影查詢網頁 App（PWA），可加入 iPhone 主畫面使用。
 
-首頁六大區，用不同方式快速找到台中的電影場次：
+首頁點標題（「台中電影 ⌄」）選擇區域：**台北（含新北）、台中、台南**，記在手機裡，整個 App 都跟著變；票房和經典榜是全國資料，不受影響。
 
-1. **選電影**：選電影 → 台中所有影城的場次依時間排列，可篩選特別廳、影城
+首頁六大區，用不同方式快速找到這一區的電影場次：
+
+1. **選電影**：選電影 → 這一區所有影城的場次依時間排列，可篩選特別廳、影城
 2. **選時段**：接下來 3 小時、早場、午場、傍晚、晚場、深夜或自訂時段
 3. **選影城**：選影城 → 每部片的場次時間一覽
 4. **選特殊廳**：IMAX、4DX、ScreenX、TITAN、Gold Class、杜比…的場次
 5. **選好評**：依 TMDB 評分篩選、排序（需要 TMDB 金鑰）
-6. **選熱門**：依台中未來 7 天排片數，或 TMDB 熱門度排序（Google 沒有公開搜尋次數）
-7. **即將上映**：台中之後才開始有場次的片（抓資料時記下每部片最早有場次的日期 `since`，排除已在上映的片），以及 TMDB 台灣即將上映、還沒有台中場次的片
+6. **選熱門**：依這一區未來 7 天排片數，或 TMDB 熱門度排序（Google 沒有公開搜尋次數）
+7. **即將上映**：這一區之後才開始有場次的片（抓資料時記下每部片最早有場次的日期 `since`，排除已在上映的片），以及 TMDB 台灣即將上映、還沒有這一區場次的片
 
 - 分享設定：用 QR Code、連結或設定碼，把 TMDB 金鑰搬到另一支手機
 - 不需要伺服器；TMDB 金鑰只存在手機的瀏覽器裡
@@ -23,17 +25,18 @@
 
 ## 場次資料
 
-`.github/workflows/showtimes.yml` 每兩小時執行 `scripts/scrape.mjs`，有變動時更新 `data/taichung.json`。
+`.github/workflows/showtimes.yml` 每兩小時執行 `scripts/scrape.mjs`，有變動時更新 `data/taipei.json`、`data/taichung.json`、`data/tainan.json`（App 只下載選到的那一區）和 `data/areas.json`（各區影城數，選單用）。只抓一區：`node scripts/scrape.mjs taipei`。
 
-- 秀泰影城（站前、文心、麗寶）：讀秀泰官網的公開資料，有確切廳號，通常公布約一週的場次
+- 秀泰影城（台中站前、文心、麗寶，台北大巨蛋、欣欣、土城、樹林，台南仁德）：讀秀泰官網的公開資料，有確切廳號，通常公布約一週的場次
 - 日日新、親親、時代：各自的官網（`scripts/sources.mjs`），官網有公布的日期用官網，沒有的日期用開眼
-- 威秀（大遠百、老虎城、iFG）、王牌：官網擋國外主機，經 Google Cloud 台灣機房的代抓服務（`relay/`）讀取，約一週；需要 GitHub secrets `RELAY_URL`、`RELAY_TOKEN`
+- 威秀（台中、台北、新北、台南各館）、王牌：官網擋國外主機，經 Google Cloud 台灣機房的代抓服務（`relay/`）讀取，約一週；需要 GitHub secrets `RELAY_URL`、`RELAY_TOKEN`
 - in89 豐原：官網的場次 API，有廳號，約一週
-- 新光：擋所有雲端主機，改由 iPhone「捷徑」定時抓場次頁、Base64 後上傳到 Gist，排程再從 Gist 讀；超過 30 小時沒更新就用開眼
-- 全球：開眼電影網，通常只有今明兩天，只標特別廳種類、沒有廳號
+- 台中新光：擋所有雲端主機，改由 iPhone「捷徑」定時抓場次頁、Base64 後上傳到 Gist，排程再從 Gist 讀；超過 30 小時沒更新就用開眼
+- 其他影城（國賓、喜樂時代、美麗華、美麗新、台北天母新光、台南新光…）：開眼電影網，通常只有今明兩天，只標特別廳種類、沒有廳號
+- 不收二輪戲院（全球影城、景美佳佳、台南全美），早就上映過的片會被當成「即將上映」
 - 任何官網讀取失敗都會自動改用開眼的資料
 
-也可以在 GitHub 的 Actions 頁面手動執行「更新台中場次」。
+也可以在 GitHub 的 Actions 頁面手動執行「更新場次（台北、台中、台南）」。
 
 ## 檔案
 
@@ -43,7 +46,7 @@
 - `scripts/scrape.mjs`：場次抓取程式（開眼、秀泰）
 - `scripts/sources.mjs`：其他影城官網的場次解析
 - `relay/`：台灣機房的代抓服務（Google Cloud Run）
-- `data/taichung.json`：台中場次資料（自動更新）
+- `data/taipei.json`、`data/taichung.json`、`data/tainan.json`：各區場次資料（自動更新）
 - `vendor/qrcode.js`：QR Code 產生器（qrcode-generator，MIT 授權）
 - `manifest.webmanifest`、`*.png`：主畫面圖示設定
 
@@ -56,7 +59,7 @@ App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數�
 ## 補充評分（找好評）
 `scripts/boxoffice.mjs` 由 `.github/workflows/boxoffice.yml` 每天檢查國家影視聽中心的全國票房開放資料（官方約每週公布），輸出 `data/boxoffice.json`；每期票房由兩次公布的累計相減。
 
-`scripts/imdb-recent.mjs` 由 `.github/workflows/imdb.yml` 每天整理近 3 年電影（評分人數 ≥ 100）的 IMDb 分數，輸出 `data/imdb.json`；台中沒有場次的片（已下檔、台中沒上映）打開電影介紹時，用 IMDb 編號查這張表顯示 IMDb 分數。`scripts/ratings.mjs` 對台中下檔的片保留評分半年（IMDb 分數持續用資料集更新）。
+`scripts/imdb-recent.mjs` 由 `.github/workflows/imdb.yml` 每天整理近 3 年電影（評分人數 ≥ 100）的 IMDb 分數，輸出 `data/imdb.json`；選到的區域沒有場次的片（已下檔、沒上映）打開電影介紹時，用 IMDb 編號查這張表顯示 IMDb 分數。`scripts/ratings.mjs` 查三個區域在演的片（OMDb 免費額度一天 1,000 次，舊片一天只查一次），下檔的片保留評分半年（IMDb 分數持續用資料集更新）。
 
 `scripts/classics.mjs` 由 `.github/workflows/classics.yml` 每月 1、15 號（約兩週一次）讀 IMDb 官方資料集（title.ratings、title.basics，串流讀取），用加權分數算出前 250 名電影，OMDb 補爛番茄、Metacritic、國家、海報（存 60 天），輸出 `data/classics.json`。中文片名與 TMDB 海報由前端用 IMDb 編號查 TMDB 後存在手機裡。
 

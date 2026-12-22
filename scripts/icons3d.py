@@ -319,7 +319,146 @@ def rank(n, style):
 
 FONT = '/usr/share/fonts/opentype/inter/Inter-Black.otf'
 _rk = {'rank%s%d' % (st, n): (lambda st=st, n=n: rank(n, st)) for st in ('red', 'blue', 'num') for n in (1, 2, 3)}
-yaw, tg, LENS = {**_rk, 'fire': fire, 'clock': clock, 'star': star, 'camera': cam_obj, 'seat': seat, 'glasses': glasses, 'popcorn': popcorn, 'clapper': clapper}[WHAT]()
+def frustum(name, wb, wt, h, r, m=ENAMEL, **kw):
+    """上下寬度不同的圓角方塊（底在 z=0）"""
+    import bmesh
+    me = bpy.data.meshes.new(name); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts:
+        w = wt if v.co.z > 0 else wb; v.co = (v.co.x * w, v.co.y * w, (v.co.z + .5) * h)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=r, segments=16, profile=.5, affect='EDGES')
+    for f in bm.faces: f.smooth = True
+    bm.to_mesh(me); bm.free()
+    o = add(name, me, m, **kw); w = o.modifiers.new('wn', 'WEIGHTED_NORMAL'); w.keep_sharp = False
+    return o
+def taipei():
+    """台北 101"""
+    J = mat('jade', (.035, .30, .235), .36, .3); L = mat('jade2', (.30, .62, .50), .38, .25); Y = mat('gold', COLORS['yellow'], .36, .3)
+    z = -1.62
+    frustum('base', 1.30, .92, .66, .09, J, loc=(0, 0, z)); z += .60
+    for i in range(6):
+        w = 1.02 - i * .035
+        frustum('seg', w * .84, w * 1.08, .345, .06, J, loc=(0, 0, z))
+        rbox('trim', w * 1.06, w * 1.06, .075, .035, L, loc=(0, 0, z + .335)); z += .345
+    frustum('neck', .56, .50, .26, .07, J, loc=(0, 0, z)); z += .24
+    frustum('neck2', .36, .30, .20, .05, L, loc=(0, 0, z)); z += .18
+    lathe('spire', [(0, 0, 0), (.085, 0, .02), (.05, .42, .04), (0, .46, 0)], Y, loc=(0, 0, z))
+    # 正面的金色圓飾
+    for a in (0, pi/2): lathe('coin', [(0, 0, 0), (.15, 0, .02), (.15, .07, .03), (0, .07, 0)], Y, loc=(.0 if a == 0 else -.51, -.51 if a == 0 else 0, -1.24), rot=(pi/2, 0, -a))
+    return -32, (0, 0, .02), 158
+
+CJK = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
+def wrap_text(ch, size, R, z, m, ang=0, ext=.022, bev=.012, fat=.004):
+    """把字貼到圓柱面上（鏡頭方向 -Y）"""
+    import bmesh
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = ch; cu.font = bpy.data.fonts.load(CJK, check_existing=True); cu.size = size
+    cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = ext; cu.bevel_depth = bev; cu.bevel_resolution = 4; cu.offset = fat; cu.resolution_u = 8
+    o = add('tmp', cu, m); bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    bm = bmesh.new(); bm.from_mesh(me)
+    xs = [v.co.x for v in bm.verts]; ys = [v.co.y for v in bm.verts]; cx, cy = (min(xs)+max(xs))/2, (min(ys)+max(ys))/2
+    for v in bm.verts:
+        a = (v.co.x - cx) / R + ang; r = R + v.co.z; v.co = (r * sin(a), -r * cos(a), z + v.co.y - cy)
+    bm.to_mesh(me); bm.free(); return add('txt', me, m)
+def band(R, h, z, m, a0, a1, th=.035, cr=.10):
+    """貼在瓶身上的標籤：一段圓弧，邊角倒圓"""
+    import bmesh
+    me = bpy.data.meshes.new('band'); bm = bmesh.new(); n = 72; rows = []
+    w = (a1 - a0) * R
+    for i in range(n + 1):
+        t = i / n; x = t * w; e = min(x, w - x); d = cr - math.sqrt(max(0, cr**2 - (cr - e)**2)) if e < cr else 0
+        a = a0 + t * (a1 - a0); rows.append([bm.verts.new((R * sin(a), -R * cos(a), z + s_ * (h/2 - d))) for s_ in (-1, 1)])
+    for i in range(n): bm.faces.new((rows[i][0], rows[i+1][0], rows[i+1][1], rows[i][1])).smooth = True
+    bm.to_mesh(me); bm.free(); o = add('band', me, m)
+    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = th; s.offset = 1
+    b = o.modifiers.new('b', 'BEVEL'); b.width = th * .4; b.segments = 4; b.limit_method = 'ANGLE'
+    return o
+def sauce():
+    """東泉辣椒醬：細長錐形瓶、紅蓋，標籤黃底、藍帶、白框「東泉」、辣椒"""
+    S_ = mat('sauce', (.40, .014, .008), .26, .35); CAP = mat('cap', (.78, .035, .035), .36, .3); GL = mat('glass', (.74, .20, .075), .26, .4)
+    Y = mat('ly', (.90, .72, .05), .46, .12); B = mat('lb', (.045, .36, .82), .46, .12); W = mat('lw', (.88, .87, .85), .46, .12); INK = mat('li', (.66, .02, .025), .42, .15); G = mat('lg', (.05, .36, .10), .42, .2); CH = mat('lc', (.74, .03, .02), .30, .4)
+    z = -1.95; R = .62
+    prof = [(0, 0, 0), (R, 0, .10), (R, 1.86, .30), (.262, 3.02, .30), (.245, 3.30, .02), (0, 3.30, 0)]
+    lathe('bottle', prof, S_, loc=(0, 0, z))
+    lathe('neck', [(0, 3.07, 0), (.272, 3.07, .01), (.262, 3.32, .02), (0, 3.32, 0)], GL, loc=(0, 0, z))
+    # 瓶蓋：一圈直條紋
+    lathe('cap', [(0, 0, 0), (.335, 0, .03), (.325, .50, .07), (0, .50, 0)], CAP, loc=(0, 0, z + 3.28))
+    for k in range(26):
+        a = 2 * pi * k / 26; o = rbox('rib', .042, .036, .36, .016, CAP, loc=(.332 * cos(a), .332 * sin(a), z + 3.49)); o.rotation_euler = (0, 0, a + pi / 2)
+    a0, a1 = radians(-105), radians(135); mid = radians(17); r1 = R + .004
+    band(r1, 1.74, z + .97, W, a0, a1, th=.030, cr=.05)
+    band(r1, 1.56, z + .955, Y, a0, a1, th=.040, cr=.04)
+    band(r1, .50, z + .50, B, a0, a1, th=.048, cr=.02)
+    band(r1, .44, z + 1.44, INK, mid - .74, mid + .74, th=.058, cr=.21)
+    band(r1, .35, z + 1.44, W, mid - .67, mid + .67, th=.070, cr=.17)
+    wrap_text('東泉', .36, R + .074, z + 1.44, INK, mid, ext=.012, bev=.008, fat=.004)
+    for k in range(12): wrap_text('辣椒醬', .40, R + .054 + .0004 * k, z + .50 + .034 * sin(k * pi / 6), W, mid + .034 / R * cos(k * pi / 6), ext=.012, bev=0, fat=0)   # 白邊
+    wrap_text('辣椒醬', .40, R + .080, z + .50, INK, mid, ext=.012, bev=.004, fat=.003)
+    # 兩根辣椒
+    def chili(p0, p1, sag, r, flip):
+        cu = bpy.data.curves.new('ch', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = 1; cu.bevel_resolution = 10; cu.use_fill_caps = True; cu.resolution_u = 10
+        s = cu.splines.new('NURBS'); n = 12; s.points.add(n); s.use_endpoint_u = True; s.order_u = 4; q = []
+        for k in range(n + 1):
+            t = k / n; a = mid + p0[0] + (p1[0] - p0[0]) * t; h = p0[1] + (p1[1] - p0[1]) * t + sag * sin(pi * t); q.append((a, h))
+            s.points[k].co = ((R + .07) * sin(a), -(R + .07) * cos(a), z + h, 1); s.points[k].radius = r * (math.sqrt(max(0, 1 - (1 - min(1, t / .16)) ** 2)) * .9 + .1) * (1 - .80 * t ** 1.8)
+        add('chili', cu, CH)
+        a, h = q[0]; d = -1 if p1[0] > p0[0] else 1
+        pillow('stem', .10, .062, .062, (2.3, 2.3), G, loc=((R + .075) * sin(a + d * .06), -(R + .075) * cos(a + d * .06), z + h), rot=(0, 0, a))
+    chili((-.62, .98), (.50, 1.12), -.07, .088, 1)
+    chili((.66, .97), (-.40, 1.15), .03, .082, 1)
+    return -17, (0, 0, .0), 138
+
+
+def temple():
+    """台南孔廟：紅牆、兩層翹簷屋頂、石階"""
+    ST = mat('stone', (.72, .69, .63), .5, .1); WALL = mat('wall', (.60, .085, .05), .44, .2); TILE = mat('tile', (.80, .27, .055), .36, .3); RG = mat('ridge', (.86, .80, .68), .42, .2); D = mat('door', (.10, .035, .025), .5, .1); Y = mat('gold', COLORS['yellow'], .36, .3)
+    import bmesh
+    def roof(W, Dp, H, z, rx, ry=.0, up=.20, th=.13):
+        """四面坡、往上翹的屋頂；rx、ry 是頂端的半寬"""
+        me = bpy.data.meshes.new('roof'); bm = bmesh.new(); n = 96; g = []
+        for j in range(n + 1):
+            row = []
+            for i in range(n + 1):
+                u, v = 2*i/n - 1, 2*j/n - 1; s = max(abs(u), abs(v)); q = s ** 1.0
+                ku = u / s if s else 0; kv = v / s if s else 0
+                x = ku * (rx + (W - rx) * q); y = kv * (ry + (Dp - ry) * q)
+                corner = min(abs(ku), abs(kv)) ** 5
+                zz = H * (1 - q) ** 1.45 + up * corner * q ** 3 + .05 * q ** 6
+                row.append(bm.verts.new((x, y, zz)))
+            g.append(row)
+        for j in range(n):
+            for i in range(n): bm.faces.new((g[j][i], g[j][i+1], g[j+1][i+1], g[j+1][i])).smooth = True
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); bm.to_mesh(me); bm.free()
+        o = add('roof', me, TILE, loc=(0, 0, z)); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = th; s.offset = -1
+        b = o.modifiers.new('b', 'BEVEL'); b.width = th * .42; b.segments = 8; b.limit_method = 'ANGLE'; b.angle_limit = radians(50)
+        def zf(q, c): return H * (1 - q) ** 1.45 + up * c * q ** 3 + .05 * q ** 6
+        # 四條戧脊
+        for sx in (-1, 1):
+            for sy in (-1, 1): tube([(sx*(rx+(W-rx)*q), sy*(ry+(Dp-ry)*q), z + zf(q, 1) + .02) for q in [k/14*.995 for k in range(15)]], .05, RG)
+    def tube(pts, r, m, taper=None):
+        cu = bpy.data.curves.new('tube', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 10; cu.use_fill_caps = True; cu.resolution_u = 12
+        s = cu.splines.new('NURBS'); s.points.add(len(pts) - 1)
+        for p, c in zip(s.points, pts): p.co = (*c, 1)
+        s.use_endpoint_u = True; s.order_u = 4
+        o = add('tube', cu, m)
+        for c in (pts[0], pts[-1]):
+            me = bpy.data.meshes.new('cap'); b2 = bmesh.new(); bmesh.ops.create_uvsphere(b2, u_segments=24, v_segments=16, radius=r)
+            for f in b2.faces: f.smooth = True
+            b2.to_mesh(me); b2.free(); add('cap', me, m, loc=c)
+    z = -1.32
+    rbox('base', 2.94, 2.30, .24, .09, ST, loc=(0, 0, z + .12)); rbox('base2', 2.60, 1.98, .18, .07, ST, loc=(0, 0, z + .30))
+    for i, (d_, h_) in enumerate(((.42, .13), (.22, .26))): rbox('step', .80, d_ * 2, h_, .05, ST, loc=(0, -1.13, z + h_ / 2))
+    rbox('wall', 2.10, 1.50, .92, .08, WALL, loc=(0, 0, z + .80))
+    for x in (-.62, 0, .62): rbox('door', .40 if x == 0 else .30, .10, .58 if x == 0 else .34, .05, D, loc=(x, -.745, z + (.68 if x == 0 else .80)))
+    for y in (-.36, .36): rbox('win', .10, .34, .34, .05, D, loc=(-1.045, y, z + .80))
+    roof(1.60, 1.24, .52, z + 1.24, .72, .42)
+    rbox('wall2', 1.46, .92, .40, .06, WALL, loc=(0, 0, z + 1.72))
+    roof(1.22, .92, .62, z + 1.90, .74, .02, up=.18)
+    # 正脊：兩端往上翹
+    tube([(x, 0, z + 2.56 + .20 * abs(x / .92) ** 3.2) for x in [(-.92 + 1.84 * k / 20) for k in range(21)]], .075, RG)
+    lathe('pearl', [(0, 0, 0), (.10, .02, .05), (.13, .12, .08), (.05, .28, .04), (0, .33, 0)], Y, loc=(0, 0, z + 2.60))
+    return -26, (0, 0, .14), 132
+
+yaw, tg, LENS = {**_rk, 'sauce': sauce, 'temple': temple, 'taipei': taipei, 'fire': fire, 'clock': clock, 'star': star, 'camera': cam_obj, 'seat': seat, 'glasses': glasses, 'popcorn': popcorn, 'clapper': clapper}[WHAT]()
 root.rotation_euler = (root.rotation_euler.x, root.rotation_euler.y, radians(yaw))
 bpy.context.view_layer.update()
 

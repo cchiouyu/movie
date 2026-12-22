@@ -50,17 +50,28 @@ const TMDB = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LS = {
   key: 'movie.tmdbKey',
-  rate: 'movie.tmdbMatch', // 台中場次的電影 → TMDB 評分（快取）
+  rate: 'movie.tmdbMatch', // 這一區場次的電影 → TMDB 評分（快取）
   boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
   classic: 'movie.classic',   // 歷史經典 IMDb 編號 → TMDB 中文片名、海報（快取）
   soon: 'movie.soon',         // 台灣即將上映的清單（一天抓一次）
+  area: 'movie.area',         // 選擇的區域（taipei／taichung／tainan）
 };
+
+/* ===== 區域 ===== */
+// 每個區域一個場次檔：data/<代號>.json（scripts/scrape.mjs）。首頁點標題可以換，記在手機裡，整個 App 都跟著變
+const AREAS = {
+  taipei: { name: '台北', note: '含新北' },
+  taichung: { name: '台中' },
+  tainan: { name: '台南' },
+};
+let AREA = (a => AREAS[a] ? a : 'taichung')(localStorage.getItem(LS.area));
+const areaName = () => AREAS[AREA].name;
 
 // 首頁五大區
 // 線條圖示（index.html 裡的 SVG 圖示組）
 const ico = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const VIEWS = {
-  home: { title: '台中電影' },
+  home: { get title() { return `${areaName()}電影`; } },
   film: { title: '選電影', img: 'movie' },
   time: { title: '選時段', img: 'time' },
   theater: { title: '選影城', img: 'cinema' },
@@ -79,11 +90,12 @@ const state = {
   hallCat: null,
   minRating: 7,      // 評價區
   hotAll: false,
-  hotBy: 'shows',    // 熱門區：shows 台中排片數、tmdb TMDB 熱門度
-  soonTab: null,     // 即將上映：tw 台灣即將上映、tc 台中之後才有場次
+  hotBy: 'shows',    // 熱門區：shows 這一區的排片數、tmdb TMDB 熱門度
+  soonTab: null,     // 即將上映：tw 台灣即將上映、tc 這一區之後才有場次
   soonMonth: null,   // 即將上映：選中的月份 'YYYY-MM'
   detailId: null,
 };
+const STATE0 = { ...state };   // 換區域時，各頁的選項都回到一開始
 
 /* ===== 工具 ===== */
 const $ = (s, el = document) => el.querySelector(s);
@@ -115,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.53.6';
+const APP_VERSION = '1.54.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -187,7 +199,7 @@ async function openDetail(id, push = true) {
   }
 }
 
-// 第八區：電影介紹（台中場次的片 → 用 TMDB 比對到的那部片開介紹頁）
+// 第八區：電影介紹（這一區場次的片 → 用 TMDB 比對到的那部片開介紹頁）
 // fallbackSt：開不出介紹（沒有金鑰、TMDB 找不到）時改開這部片的時刻表，不要點了沒反應
 async function openFilmInfo(fid, fallbackSt = false) {
   const f = ST.data?.filmById[fid];
@@ -276,12 +288,12 @@ function isNewRelease(fid) {
 }
 // 評分人數：12345 → 1.2 萬
 const num = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)} 萬` : n.toLocaleString();
-// 近 3 年電影的 IMDb 分數表（scripts/imdb-recent.mjs 每天整理，存成 data/imdb.json）：台中沒場次的片也查得到 IMDb 分數
+// 近 3 年電影的 IMDb 分數表（scripts/imdb-recent.mjs 每天整理，存成 data/imdb.json）：這一區沒場次的片也查得到 IMDb 分數
 const IMT = { data: null, loading: false, failed: false };
 async function loadImdbTable() {
   if (IMT.data || IMT.loading) return;
   IMT.loading = true;
-  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'imdb.json'))) {
+  for (const u of dataUrls('imdb.json')) {
     try {
       const res = await fetch(`${u}?t=${Math.floor(Date.now() / 3600000)}`, { cache: 'no-store' });
       if (!res.ok) continue;
@@ -299,7 +311,7 @@ const RBOX = { d: null, stFilm: null };
 function ratingsBoxHTML(d, stFilm) {
   Object.assign(RBOX, { d, stFilm });
   let x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
-  // 不是從台中場次點進來的（經典榜、票房榜）：用 IMDb 編號找經典榜或評分資料裡的同一部片
+  // 不是從這一區場次點進來的（經典榜、票房榜）：用 IMDb 編號找經典榜或評分資料裡的同一部片
   let src = stFilm ? 'st' : '';
   if (!stFilm && d.imdb_id) {
     const c = CL.data?.films.find(f => f.id === d.imdb_id);
@@ -309,10 +321,10 @@ function ratingsBoxHTML(d, stFilm) {
     else if (IMT.data?.r?.[d.imdb_id]) { const [v, n] = IMT.data.r[d.imdb_id]; x = { imdb: { id: d.imdb_id, v, n } }; src = 'imdb'; }
     else if (!IMT.data && !IMT.failed) loadImdbTable();
   }
-  // 台中沒有場次的片：依台灣上映日判斷是「還沒上映」還是「已經上映過（下檔或台中沒演）」
+  // 這一區沒有場次的片：依台灣上映日判斷是「還沒上映」還是「已經上映過（下檔或這一區沒演）」
   const twr = (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'TW')?.release_dates?.find(x => x.type === 3)?.release_date?.slice(0, 10) || d.release_date || '';
   const released = twr && twr <= today();
-  const notTracked = released ? '已上映過，台中沒有場次・未追蹤' : '上映後才會查';
+  const notTracked = released ? `已上映過，${areaName()}沒有場次・未追蹤` : '上映後才會查';
   // 四種評分都列出來；沒有分數的顯示「—」和原因
   const none = !src ? (d.imdb_id && IMT.loading ? '載入中…' : notTracked) : src === 'cl' ? '尚無評分' : src === 'imdb' ? notTracked : !XR.data ? (XR.loading ? '載入中…' : '評分資料無法載入') : '尚無評分';
   const cards = [
@@ -330,14 +342,14 @@ function ratingsBoxHTML(d, stFilm) {
       : ['Metacritic', '—', 'na', none],
     x.ptt?.n >= PTT_MIN
       ? ['PTT 好評', `${x.ptt.pct}%`, `ptt ${x.ptt.pct >= 70 ? 'good' : x.ptt.pct < 40 ? 'bad' : ''}`, `好 ${x.ptt.pos}・普 ${x.ptt.neu}・負 ${x.ptt.neg}`]
-      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : src === 'cl' || src === 'imdb' ? '只查台中上映中的片' : none],
+      : ['PTT 好評', '—', 'na', x.ptt?.n > 0 ? `只有 ${x.ptt.n} 篇心得，不計分` : x.ptt ? '還沒有心得文' : src === 'cl' || src === 'imdb' ? `只查${areaName()}上映中的片` : none],
   ];
   const links = extLinks(stFilm?.id, stFilm ? stFilm.title : (d.original_title || d.title));
   const fresh = stFilm && isNewRelease(stFilm.id);
   if (!stFilm && d.imdb_id) links.imdb = `https://www.imdb.com/title/${d.imdb_id}/`;
   const linkOf = { IMDb: links.imdb, 爛番茄: links.rt, Metacritic: links.mc };
   const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB 為即時資料。</p>`
-    : src === 'imdb' ? `<p class="hint">IMDb 分數來自 IMDb 官方資料，每天更新（${fmtUpd(IMT.data.updated)}）。這部片台中目前沒有場次，所以沒有追蹤爛番茄、Metacritic、PTT，空格可以點開該網站查看。</p>`
+    : src === 'imdb' ? `<p class="hint">IMDb 分數來自 IMDb 官方資料，每天更新（${fmtUpd(IMT.data.updated)}）。這部片${areaName()}目前沒有場次，所以沒有追蹤爛番茄、Metacritic、PTT，空格可以點開該網站查看。</p>`
     : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
@@ -372,11 +384,11 @@ function detailHTML(d) {
   const cert = stFilm?.rating || soonInfo({ ...d, im: d.imdb_id })?.rating || twCert(rawCert) || rawCert;
   const stCount = stFilm ? upcomingShows(stFilm.id).length : 0;
   const stRow = !ST.data
-    ? `<div class="row"><div class="grow"><div class="t">台中場次</div><div class="s">${ST.loading ? '場次資料載入中…' : '場次資料無法載入'}</div></div></div>`
+    ? `<div class="row"><div class="grow"><div class="t">${areaName()}場次</div><div class="s">${ST.loading ? '場次資料載入中…' : '場次資料無法載入'}</div></div></div>`
     : stFilm
       ? `<button class="row st-link" data-action="open-st" data-film="${esc(stFilm.id)}">
-          <div class="grow"><div class="t">${ico('clock')} 台中全部場次</div><div class="s">${stCount ? `接下來還有 ${stCount} 場，依時間排列` : '今天的場次都已開演'}</div></div><span>›</span></button>`
-      : `<div class="row"><div class="grow"><div class="t" style="color:var(--sub)">台中場次</div><div class="s">目前台中沒有這部片的場次</div></div></div>`;
+          <div class="grow"><div class="t">${ico('clock')} ${areaName()}全部場次</div><div class="s">${stCount ? `接下來還有 ${stCount} 場，依時間排列` : '今天的場次都已開演'}</div></div><span>›</span></button>`
+      : `<div class="row"><div class="grow"><div class="t" style="color:var(--sub)">${areaName()}場次</div><div class="s">目前${areaName()}沒有這部片的場次</div></div></div>`;
 
   const meta = [
     twRelease ? `<span>${fmtDate(twRelease)}</span>` : '',
@@ -398,7 +410,7 @@ function detailHTML(d) {
       </div>
       ${d.genres?.length ? `<div class="genres">${d.genres.map(g => `<span>${esc(g.name)}</span>`).join('')}</div>` : ''}
       <div class="actions">
-        <a class="btn" href="#showtimes" data-action="scroll-showtimes">${ico('ticket')} 台中場次</a>
+        <a class="btn" href="#showtimes" data-action="scroll-showtimes">${ico('ticket')} ${areaName()}場次</a>
         <a class="btn secondary" href="${trailerUrl}" target="_blank" rel="noopener">${ico('play')} ${trailer ? '官方預告片' : '搜尋中文預告'}</a>
         <a class="btn secondary" href="https://www.threads.com/search?q=${encodeURIComponent(`${d.title} 心得`)}&serp_type=default" target="_blank" rel="noopener">${ico('chat')} Threads 心得</a>
         <a class="btn secondary" href="https://www.ptt.cc/bbs/movie/search?q=${encodeURIComponent(d.title.split(/[：:]/)[0].trim() || d.title)}" target="_blank" rel="noopener">${ico('note')} PTT 心得</a>
@@ -435,35 +447,38 @@ function detailHTML(d) {
 }
 
 
-/* ===== 台中場次 ===== */
-// 資料由 GitHub Actions 每兩小時從各影城官網與開眼電影網抓取，存成 data/taichung.json
+/* ===== 場次 ===== */
+// 資料由 GitHub Actions 每兩小時從各影城官網與開眼電影網抓取，每個區域存一個檔（data/taichung.json…）
 const ST = {
   data: null, loading: false, error: null, fetchedAt: 0,
+  req: 0, kept: {},      // kept：這次打開 App 已經抓過的區域，換回來時直接顯示
   date: null, query: '',
   filmId: null, ver: 'all', th: 'all', lang: 'all', showStarted: false,
 };
 const WEEK = '日一二三四五六';
 
-function showtimesUrls() {
+// data/ 裡的檔案網址
+function dataUrls(file) {
   const urls = [];
   const h = location.hostname;
   // 放在 GitHub Pages 時優先讀 raw 檔，資料一更新就拿得到，不用等 Pages 重新部署
   if (h.endsWith('.github.io')) {
     const owner = h.split('.')[0];
     const repo = location.pathname.split('/')[1];
-    if (repo) urls.push(`https://raw.githubusercontent.com/${owner}/${repo}/main/data/taichung.json`);
+    if (repo) urls.push(`https://raw.githubusercontent.com/${owner}/${repo}/main/data/${file}`);
   }
-  urls.push('data/taichung.json');
+  urls.push(`data/${file}`);
   return urls;
 }
 
 async function loadShowtimes(manual = false) {
   if (ST.loading) return;
+  const area = AREA, req = ++ST.req;   // 抓到一半換了區域：舊的結果不要
   ST.loading = true; ST.error = null;
   render();
   try {
     let data = null, lastErr = null;
-    for (const u of showtimesUrls()) {
+    for (const u of dataUrls(`${area}.json`)) {
       try {
         const res = await fetch(`${u}?t=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP_' + res.status);
@@ -472,14 +487,18 @@ async function loadShowtimes(manual = false) {
       } catch (e) { lastErr = e; }
     }
     if (!data) throw lastErr || new Error('NETWORK');
+    if (req !== ST.req) return;
     indexShowtimes(data);
     ST.data = data;
     ST.fetchedAt = Date.now();
+    ST.kept[area] = { data, at: ST.fetchedAt };
     if (manual) toast('場次已更新');
   } catch (e) {
+    if (req !== ST.req) return;
     ST.error = e;
     if (manual) toast('更新失敗，請稍後再試');
   } finally {
+    if (req !== ST.req) return;
     ST.loading = false;
     render();
     if (!$('#st-sheet').hidden) renderStSheet();
@@ -487,6 +506,59 @@ async function loadShowtimes(manual = false) {
     if (!det.hidden && det._movie) { const y = det.scrollTop; det.innerHTML = detailHTML(det._movie); det.scrollTop = y; }
   }
 }
+
+// 換區域：記住選擇，篩選條件全部歸零，再抓那一區的場次
+function setArea(a) {
+  if (!AREAS[a] || a === AREA) return;
+  AREA = a;
+  try { localStorage.setItem(LS.area, a); } catch {}
+  const { view, detailId } = state;
+  Object.assign(state, STATE0, { view, detailId });
+  const k = ST.kept[a];
+  ST.req++; ST.loading = false; ST.error = null;
+  Object.assign(ST, { data: k?.data || null, fetchedAt: k?.at || 0, date: null, query: '', filmId: null, ver: 'all', th: 'all', lang: 'all' });
+  render();
+  if (!k || Date.now() - k.at > 30 * 60 * 1000) loadShowtimes();
+}
+
+// 選擇區域的選單（首頁點標題，從下面滑出來）
+const AC = { data: null, at: 0 };   // 各區有場次的影城數（data/areas.json）
+async function loadAreaCounts() {
+  if (AC.data && Date.now() - AC.at < 3600e3) return;
+  for (const u of dataUrls('areas.json')) {
+    try {
+      const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
+      if (!res.ok) continue;
+      AC.data = await res.json(); AC.at = Date.now();
+      break;
+    } catch {}
+  }
+  if (!$('#area-sheet').hidden) renderAreaSheet();
+}
+function renderAreaSheet() {
+  const count = k => k === AREA && ST.data ? new Set(upcoming().map(s => s.t)).size : AC.data?.[k]?.theaters;
+  $('#area-sheet').innerHTML = `<div class="area-mask" data-action="area-close"></div>
+    <div class="area-panel" role="dialog" aria-modal="true" aria-label="選擇區域">
+      <span class="area-grab" aria-hidden="true"></span>
+      <h2>選擇區域</h2>
+      <div class="area-grid">${Object.entries(AREAS).map(([k, a]) => {
+        const n = count(k), sub = [n ? `${n} 間影城` : '', a.note ? `（${a.note}）` : ''].filter(Boolean);
+        return `<button class="area-card ${k === AREA ? 'on' : ''}" data-action="area-pick" data-area="${k}" aria-pressed="${k === AREA}">
+          ${k === AREA ? '<span class="area-ck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : ''}
+          <span class="area-pic"><img src="assets/3d/area-${k}.webp" alt=""></span><b>${a.name}</b><small>${sub.join('<br>')}</small></button>`;
+      }).join('')}</div>
+    </div>`;
+}
+function openArea(push = true) {
+  const el = $('#area-sheet');
+  if (!el.hidden) return;
+  if (push) navPush({ ...navCur(), area: 1 });
+  el.hidden = false;
+  renderAreaSheet();
+  loadAreaCounts();
+}
+function closeArea() { const el = $('#area-sheet'); if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } }
+const backArea = () => navCur().area ? history.back() : closeArea();
 
 function indexShowtimes(data) {
   data.filmById = Object.fromEntries(data.films.map(f => [f.id, f]));
@@ -537,7 +609,7 @@ function ensureDate(filmId) {
 }
 
 // 版本標籤分類：特別廳（金色）、廳名（藍色）、語言、其他
-const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊/i;
+const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊|MUCROWN|REMMI|^IV\b/i;
 function verClass(v) {
   if (SPECIAL_RE.test(v)) return 'special';
   if (/廳$/.test(v)) return 'hall';
@@ -547,7 +619,7 @@ function verClass(v) {
 const VER_RANK = { special: 0, hall: 1, lang: 2, other: 3 };
 
 // 場次標籤正規化：各影城寫法不同（有的標語言、有的標廳名），App 自己整理成「廳別」＋「語言」兩欄
-// 語言：看這部片在台中所有場次。只有一種語言就不標；有國語配音＋原音就標「國語」／「原音」
+// 語言：看這部片在這一區所有場次。只有一種語言就不標；有國語配音＋原音就標「國語」／「原音」
 function langOfVer(v) {
   if (verClass(v) !== 'lang') return null;
   if (/^(國|中)/.test(v)) return '國語';
@@ -606,7 +678,7 @@ function ratingBadge(rating) {
   return r ? `<span class="rb r-${r.replace(/\d+/, '')}">${r}</span>` : '';
 }
 const pad2 = n => String(n).padStart(2, '0');
-const shortTh = name => String(name || '').replace(/^台中/, '').replace(/(影城|戲院)$/, '');
+const shortTh = name => String(name || '').replace(/^(MUVIE CINEMAS\s*)?台[北中南]/, '').replace(/(影城|戲院)$/, '');
 
 function normTitle(s) {
   return String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
@@ -614,7 +686,7 @@ function normTitle(s) {
 }
 function matchShowtimeFilm(m) {
   if (!ST.data) return null;
-  // 台中的片已經對到 TMDB 編號：直接用編號比對（經典榜的舊片不會被當成同名、名字開頭一樣的新片）
+  // 這一區的片已經對到 TMDB 編號：直接用編號比對（經典榜的舊片不會被當成同名、名字開頭一樣的新片）
   const byId = ST.data.films.find(f => RT.cache[f.id]?.id === m.id);
   if (byId) return byId;
   const names = [m.title, m.original_title].map(normTitle).filter(Boolean);
@@ -752,7 +824,7 @@ function renderStSheet() {
         ${miniPoster(f.id)}
         <div class="grow">
           <h2 class="d-title">${esc(f.title)} ${ratingBadge(f.rating)}</h2>
-          <div class="d-meta">${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
+          <div class="d-meta">${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>${areaName()} ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
           <button class="linkbtn info-link" data-action="film-info" data-film="${esc(f.id)}">電影介紹&nbsp;›</button>
         </div>
       </div>
@@ -793,7 +865,9 @@ function renderPage() {
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
   const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'glasses', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
-  $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
+  if (v === 'home') { const src = `assets/3d/area-${AREA}.webp`, logo = $('#logo'); if (logo.getAttribute('src') !== src) logo.src = src; }
+  if (v === 'home') $('#title').innerHTML = `<button class="area-btn" data-action="area-open" aria-haspopup="dialog" aria-label="${esc(VIEWS.home.title)}，點這裡換區域">${esc(VIEWS.home.title)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button>`;
+  else $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
   const view = $('#view');
   if (v === 'film') {
     // 有輸入框：輸入框已存在時只更新結果，避免打字時鍵盤被收起
@@ -841,6 +915,8 @@ function keepChips(root, doRender) {
 
 function goView(v, extra = {}) {
   Object.assign(state, { th: null }, extra);
+  // 帶過來的日期在這間影城已經沒有場次（例如過了午夜還停在昨天）：改選有場次的那天
+  if (state.th && ST.data && !upcoming().some(s => s.t === state.th && s.d === ST.date)) ST.date = null;
   state.view = v;
   navPush({ view: v, th: state.th });
   window.scrollTo(0, 0);
@@ -867,7 +943,7 @@ function renderHome() {
   const halls = [...hallStats(up).keys()].slice(0, 4).join('、');
   const info = {
     film: ST.data ? `${nFilm} 部正在上映` : '',
-    theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
+    theater: ST.data ? `${areaName()} ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: 'IMDb 評分・票房・歷史經典',
@@ -989,7 +1065,7 @@ function renderFilmView() {
   const upd = new Date(ST.data.updated);
   const head = `<div id="st-head">
       ${dateChips(dates)}
-      <p class="hint" style="margin:2px 4px 10px">台中 ${new Set(upcoming().map(s => s.t)).size} 間影城有場次 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
+      <p class="hint" style="margin:2px 4px 10px">${areaName()} ${new Set(upcoming().map(s => s.t)).size} 間影城有場次 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
         · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button>
         ${getKey() ? `<span id="poster-prog">${RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : ''}</span>` : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
       ${ST.date ? coverageHint(ST.date) : ''}
@@ -1044,7 +1120,7 @@ function renderFilmView() {
 }
 
 /* ----- 第二區：找影城 ----- */
-const BRANDS = [[/威秀|MUVIE/i, '威秀'], [/秀泰/, '秀泰'], [/新光/, '新光'], [/in89/i, 'in89']];
+const BRANDS = [[/威秀|MUVIE/i, '威秀'], [/秀泰/, '秀泰'], [/新光/, '新光'], [/in89/i, 'in89'], [/國賓/, '國賓'], [/喜樂時代/, '喜樂時代'], [/美麗華/, '美麗華'], [/美麗新/, '美麗新']];
 const brandOf = name => (BRANDS.find(([re]) => re.test(name)) || [, '其他影城'])[1];
 function renderTheaterView() {
   const wait = needData();
@@ -1064,7 +1140,7 @@ function renderTheaterView() {
         <span class="chev">›</span></button>`;
     const groups = new Map();
     for (const x of items.filter(x => x.mine.length)) (groups.get(brandOf(x.th.name)) || groups.set(brandOf(x.th.name), []).get(brandOf(x.th.name))).push(x);
-    const order = ['威秀', '秀泰', '新光', 'in89', '其他影城'];
+    const order = ['威秀', '秀泰', '新光', 'in89', '國賓', '喜樂時代', '美麗華', '美麗新', '其他影城'];
     const none = items.filter(x => !x.mine.length);
     return order.filter(b => groups.has(b)).map(b => `<div class="section-label">${b}</div>
         <div class="list">${groups.get(b).sort((a, c) => a.th.name.localeCompare(c.th.name, 'zh-Hant')).map(row).join('')}</div>`).join('')
@@ -1154,24 +1230,25 @@ function renderTimeView() {
 /* ----- 第四區：找特殊廳 ----- */
 // 各影城寫法不同（IMAX版、TITAN廳、ULTRA 4DX…），歸成同一類
 const HALL_KEYS = [
-  [/IMAX/i, 'IMAX'], [/ULTRA ?4DX/i, 'ULTRA 4DX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/MX4D/i, 'MX4D'], [/D-?BOX/i, 'D-BOX'],
+  [/Dolby ?Cinema/i, 'Dolby Cinema'], [/IMAX/i, 'IMAX'], [/ULTRA ?4DX/i, 'ULTRA 4DX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/MX4D/i, 'MX4D'], [/D-?BOX/i, 'D-BOX'],
   [/TITAN/i, 'TITAN'], [/Gold ?Class/i, 'Gold Class'],
   // 杜比視界＋全景聲（秀泰 DVA、新光 Dolby Vision+Atmos）和只有全景聲的杜比 ATMOS 廳分開
   [/DVA|Dolby ?Vision|杜比視界/i, 'Dolby Vision+Atmos'], [/杜比|Dolby|ATMOS/i, '杜比 ATMOS'], [/LED/i, 'LED'],
-  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/至尊/, '至尊廳'], [/巨幕/, '巨幕'], [/INFINITY ?VISION/i, 'INFINITY VISION'],
+  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/至尊/, '至尊廳'], [/巨幕/, '巨幕'], [/INFINITY ?VISION|^IV\b/i, 'INFINITY VISION'],
+  [/MUCROWN/i, 'MUCROWN'], [/REMMI/i, 'REMMI'],
 ];
 const HALL_CATS = [
-  ['大銀幕', ['IMAX', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
+  ['大銀幕', ['IMAX', 'Dolby Cinema', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
   ['動感', ['4DX', 'ULTRA 4DX', 'MX4D', 'D-BOX']],
   ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
-  ['豪華座椅', ['Gold Class', 'LUXE', '丹普', 'VIP', '至尊廳']],
+  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳']],
 ];
 // 特殊廳卡片的中文說明（不確定的寫保守一點）
 const HALL_DESC = {
-  IMAX: 'IMAX 大銀幕', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
+  IMAX: 'IMAX 大銀幕', 'Dolby Cinema': '杜比影院：杜比視界＋全景聲', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
   '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
   'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
-  'Gold Class': '頂級沙發座椅＋餐飲', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅',
+  'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅',
 };
 const HALL_IMG = { 'INFINITY VISION': 'special-infinity', ScreenX: 'special-screenx', 'Dolby Vision+Atmos': 'special-dolby' };
 const hallCat = k => (HALL_CATS.find(([, ks]) => ks.includes(k)) || ['其他'])[0];
@@ -1237,7 +1314,7 @@ function renderHallView() {
 }
 
 /* ----- 第七區：找即將上映 ----- */
-// 台中：今天以前都沒有場次、之後才開始有場次的片
+// 這一區：今天以前都沒有場次、之後才開始有場次的片
 function laterFilms() {
   const t = today();
   const first = new Map();
@@ -1301,7 +1378,7 @@ const SF = { data: null, at: 0, loading: false };
 async function loadSoonInfo() {
   if (SF.loading || Date.now() - SF.at < 3600e3) return;
   SF.loading = true;
-  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'soon.json'))) {
+  for (const u of dataUrls('soon.json')) {
     try {
       const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
       if (!res.ok) continue;
@@ -1373,13 +1450,13 @@ function renderSoonView() {
   const wd = '日一二三四五六';
   const fmt = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}（${wd[x.getDay()]}）`; };
   const tab = state.soonTab || (getKey() ? 'tw' : 'tc');
-  const seg = `<div class="seg">${[['tw', '台灣即將上映'], ['tc', '台中之後才有場次']].map(([v, t]) => `<button class="${tab === v ? 'on' : ''}" data-action="soon-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
+  const seg = `<div class="seg">${[['tw', '台灣即將上映'], ['tc', `${areaName()}之後才有場次`]].map(([v, t]) => `<button class="${tab === v ? 'on' : ''}" data-action="soon-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
   // 每一部：{ d 日期, html 海報卡 }
   let items = [], body = '', hint;
   if (tab === 'tc') {
     items = laterFilms().map(x => ({ d: x.d, html: () => posterCard(filmSummary(x.f.id, ST.data.shows.filter(s => s.f === x.f.id && s.d === x.d)), { dateNote: `<b class="score">${fmt(x.d)}起</b> · ${x.ths} 間` }) }));
     if (!items.length) body = '<div class="empty">目前沒有之後才開始的場次</div>';
-    hint = '來自台中各影城已公布的場次，點了看場次。';
+    hint = `來自${areaName()}各影城已公布的場次，點了看場次。`;
   } else if (!getKey()) {
     body = '<p class="hint">設定 TMDB 金鑰後，這裡會列出台灣還沒上映、還沒開賣的片。 <button class="linkbtn" data-action="open-settings">設定</button></p>';
   } else {
@@ -1387,12 +1464,12 @@ function renderSoonView() {
     loadSoon();
     loadSoonInfo();
     const t = today();
-    // 已經在台中場次裡的片不重複列
+    // 已經在這一區場次裡的片不重複列
     const have = new Set(ST.data.films.map(f => RT.cache[f.id]?.id).filter(Boolean));
     items = (SOON.list || []).filter(m => m.release_date > t && !have.has(m.id)).map(m => ({ d: m.release_date, m, html: () => soonCard(m, fmt(m.release_date)) }));
     if (!items.length) body = SOON.list ? '<div class="empty">目前沒有其他即將上映的片</div>'
       : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
-    hint = '日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。分級通常上映前一兩週才公布，還查不到的標「尚未分級」。已經有台中場次的片不列在這一頁。';
+    hint = `日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。分級通常上映前一兩週才公布，還查不到的標「尚未分級」。已經有${areaName()}場次的片不列在這一頁。`;
   }
   // 月份：只列有片的月份；選的月份這一頁沒有片時，看最近的月份
   const months = [...new Set(items.map(x => x.d.slice(0, 7)))].sort();
@@ -1407,7 +1484,7 @@ function renderSoonView() {
 }
 
 /* ----- 第五區：找好評 ----- */
-// 台中場次的片名 → TMDB 搜尋，取評分；結果存在手機裡，3 天更新一次
+// 這一區場次的片名 → TMDB 搜尋，取評分；結果存在手機裡，3 天更新一次
 const RT = { cache: load(LS.rate, {}), running: false, done: 0, total: 0, error: null };
 const RATE_TTL = 3 * 86400e3, NONE_TTL = 86400e3;
 function rateOf(fid) {
@@ -1484,7 +1561,7 @@ const XR = { data: null, loading: false };
 async function loadExtraRatings() {
   if (XR.loading || (XR.data && Date.now() - XR.at < 3600e3)) return;
   XR.loading = true;
-  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'ratings.json'))) {
+  for (const u of dataUrls('ratings.json')) {
     try {
       const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
       if (!res.ok) continue;
@@ -1503,7 +1580,7 @@ const BO = { data: null, loading: false, at: 0 };
 async function loadBoxOffice() {
   if (BO.loading || (BO.data && Date.now() - BO.at < 3600e3)) return;
   BO.loading = true;
-  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'boxoffice.json'))) {
+  for (const u of dataUrls('boxoffice.json')) {
     try {
       const res = await fetch(`${u}?t=${Math.floor(Date.now() / 600000)}`, { cache: 'no-store' });
       if (!res.ok) continue;
@@ -1517,7 +1594,7 @@ async function loadBoxOffice() {
 }
 const mcClass = v => v >= 61 ? 'mc good' : v >= 40 ? 'mc mid' : 'mc bad';   // Metacritic 慣用的綠／黃／紅
 // 「下一場」獨立一格：點了開時刻表
-// 票房榜上台中沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
+// 票房榜上這一區沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
 const BOP = { cache: null, queue: [], pending: new Set(), running: false };
 function boPosterOf(f) {
   if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
@@ -1537,7 +1614,7 @@ async function boSearch(f) {
   const r = rs.find(r => normTitle(r.title) === n && near(r)) || rs.find(r => normTitle(r.title) === n) || rs.find(near) || rs[0];
   return { p: r?.poster_path || '', id: r?.id || 0 };
 }
-// 台中沒在演的片：點了也開電影介紹（用 TMDB 編號）
+// 這一區沒在演的片：點了也開電影介紹（用 TMDB 編號）
 async function openBoInfo(k) {
   BOP.cache ||= load(LS.boPoster, {});
   const f = BO.data?.films.find(x => `${x.name}|${x.release}` === k);
@@ -1576,18 +1653,18 @@ const medal = n => `<img class="medal" src="assets/3d/rank${n}.webp" alt="第 ${
 function nextPill(fid, nx, ths) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
-  return `<button class="next-pill" data-action="open-st" data-film="${esc(fid)}"><span class="np-t"><em>下一場 <b>${day} ${nx.time}</b></em> <em class="np-s">台中 ${ths} 間</em></span>${ico('right', 'np-a')}</button>`;
+  return `<button class="next-pill" data-action="open-st" data-film="${esc(fid)}"><span class="np-t"><em>下一場 <b>${day} ${nx.time}</b></em> <em class="np-s">${areaName()} ${ths} 間</em></span>${ico('right', 'np-a')}</button>`;
 }
 function nextCell(fid, nx, ths, compact = false) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
   // compact：放在評分格子旁邊（找好評），日期移到小字，時間大字
   if (compact) return `<button class="next-cell compact" data-action="open-st" data-film="${esc(fid)}">
-      <span class="nc-main"><span class="k">下一場・${day}</span><span class="v">${nx.time}</span><span class="k">台中 ${ths} 間&nbsp;›</span></span>
+      <span class="nc-main"><span class="k">下一場・${day}</span><span class="v">${nx.time}</span><span class="k">${areaName()} ${ths} 間&nbsp;›</span></span>
     </button>`;
   return `<button class="next-cell" data-action="open-st" data-film="${esc(fid)}">
       ${ico('clock', 'nc-ico')}
-      <span class="nc-main"><span class="k">下一場・台中 ${ths} 間</span><span class="v">${day} ${nx.time}</span></span>
+      <span class="nc-main"><span class="k">下一場・${areaName()} ${ths} 間</span><span class="v">${day} ${nx.time}</span></span>
       ${ico('right', 'nc-arrow')}
     </button>`;
 }
@@ -1595,7 +1672,7 @@ const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${M
 function renderBoxOffice() {
   loadBoxOffice();
   if (!BO.data) return BO.loading || !BO.failed ? '<div class="spinner"></div>' : '<div class="empty">票房資料無法載入，請稍後再試</div>';
-  // 對應台中場次的片（片名忽略標點比對）
+  // 對應這一區場次的片（片名忽略標點比對）
   const byTitle = new Map();
   if (ST.data) {
     const up = upcoming();
@@ -1604,12 +1681,12 @@ function renderBoxOffice() {
   const all = BO.data.films.map(f => ({ ...f, tc: byTitle.get(normTitle(f.name)) }));
   const hasWeek = all.some(f => f.week != null);
   const sorted = [...all].sort((a, b) => hasWeek ? (b.week ?? -1) - (a.week ?? -1) || b.total - a.total : b.total - a.total);
-  // 本週票房（全國，這一期有賣票的片）依本週排；台中上映中（台中有場次的片）、全部依累計排
+  // 本週票房（全國，這一期有賣票的片）依本週排；這一區上映中（這一區有場次的片）、全部依累計排
   const byTotal = [...all].sort((a, b) => b.total - a.total);
   const scope = state.boScope || 'week';
   const weekList = hasWeek ? sorted.filter(f => f.week > 0) : sorted;
   const list = (scope === 'tc' ? byTotal.filter(f => f.tc) : scope === 'all' ? byTotal : weekList).slice(0, 50);
-  const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', '台中上映中', sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', all.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
+  const chips = `<div class="chips">${[['week', '本週票房', weekList.length], ['tc', `${areaName()}上映中`, sorted.filter(f => f.tc).length], ['all', '全部（近半年上映）', all.length]].map(([v, t, n]) => `<button class="chip ${v === scope ? 'on' : ''}" data-action="bo-scope" data-v="${v}">${t} <span class="n">${n}</span></button>`).join('')}</div>`;
   const [, em, ed] = BO.data.end.split('-').map(Number);
   // 橫向票房量條：跟這個列表第一名比
   const byWeek = scope === 'week' && hasWeek;
@@ -1617,9 +1694,9 @@ function renderBoxOffice() {
   const row = (f, i) => {
     const p = boPosterOf(f);
     const [, rm, rd] = f.release.split('-').map(Number);
-    // 台中沒在演的片：同一個位置放灰色膠囊，下半部不會空著
+    // 這一區沒在演的片：同一個位置放灰色膠囊，下半部不會空著
     const wk = Math.max(1, Math.ceil((Date.now() - new Date(f.release)) / 7 / 86400e3));
-    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off"><span class="np-t"><em>上映第 ${wk} 週・</em><em>台中沒有場次</em></span><span class="np-i">介紹</span>${ico('right', 'np-a')}</span>`;
+    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off"><span class="np-t"><em>上映第 ${wk} 週・</em><em>${areaName()}沒有場次</em></span><span class="np-i">介紹</span>${ico('right', 'np-a')}</span>`;
     const val = byWeek ? f.week || 0 : f.total;
     return `<div class="bo-row ${i < 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w342${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}
@@ -1634,16 +1711,16 @@ function renderBoxOffice() {
       </div>`;
   };
   return `${chips}
-    <p class="hint" style="margin-top:0;text-wrap:balance">全國票房（新台幣）・官方 ${em}/${ed} 公布的最新一期${scope === 'all' ? '，近半年上映的片依累計票房排序' : scope === 'tc' ? '，台中有場次的片依累計票房排序' : scope === 'week' && !hasWeek ? '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序' : hasWeek ? '，依本週票房排序' : '，依累計票房排序'}</p>
+    <p class="hint" style="margin-top:0;text-wrap:balance">全國票房（新台幣）・官方 ${em}/${ed} 公布的最新一期${scope === 'all' ? '，近半年上映的片依累計票房排序' : scope === 'tc' ? `，${areaName()}有場次的片依累計票房排序` : scope === 'week' && !hasWeek ? '。本週票房要等官方下一次公布才算得出來，目前先依累計票房排序' : hasWeek ? '，依本週票房排序' : '，依累計票房排序'}</p>
     ${list.length ? `<div class="bo-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runBoPosters), '')}
-    <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對台中場次，偶爾可能對不上。</p>`;
+    <p class="hint">資料來源：國家影視聽中心「全國電影票房統計」政府開放資料，官方大約每週公布一次。${hasWeek ? '本週票房由兩次公布的累計票房相減算出。' : ''}片名自動比對${areaName()}場次，偶爾可能對不上。</p>`;
 }
 /* ----- 找好評：歷史經典（scripts/classics.mjs 約兩週用 IMDb 官方資料算前 250 名，存成 data/classics.json）----- */
 const CL = { data: null, loading: false, at: 0, failed: false };
 async function loadClassics() {
   if (CL.loading || (CL.data && Date.now() - CL.at < 6 * 3600e3)) return;
   CL.loading = true;
-  for (const u of showtimesUrls().map(u => u.replace('taichung.json', 'classics.json'))) {
+  for (const u of dataUrls('classics.json')) {
     try {
       const res = await fetch(`${u}?t=${Math.floor(Date.now() / 3600000)}`, { cache: 'no-store' });
       if (!res.ok) continue;
@@ -1708,7 +1785,7 @@ const CL_DECADES = [['all', '全部'], ['2020', '2020 年代'], ['2010', '2010 �
 function renderClassics() {
   loadClassics();
   if (!CL.data) return CL.loading || !CL.failed ? '<div class="spinner"></div>' : '<div class="empty">經典榜還沒準備好，請稍後再試</div>';
-  // 台中正在上映的經典片（重映）：用 IMDb 編號對到台中場次
+  // 這一區正在上映的經典片（重映）：用 IMDb 編號對到這一區場次
   const tc = new Map();
   if (ST.data && XR.data?.films) {
     const up = upcoming();
@@ -1751,7 +1828,7 @@ function renderClassics() {
   const busy = CLZ.running && CLZ.queue.length ? `<p class="hint">正在查中文片名與海報… 剩 ${CLZ.queue.length} 部</p>` : '';
   return `${chips}${busy}
     ${list.length ? `<div class="rate-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runClassicInfo), '')}
-    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。約兩週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}台中有在重映的會顯示下一場。</p>
+    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。約兩週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}${areaName()}有在重映的會顯示下一場。</p>
     <p class="credit">評分資料來自 IMDb 官方資料集（個人非商業用途）、爛番茄與 Metacritic（OMDb）；中文片名與海報來自 TMDB。</p>`;
 }
 const MIN_VOTES = 10, PTT_MIN = 5;
@@ -1823,7 +1900,7 @@ function renderRatingList() {
 const fmtUpd = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${hhmm(d)}`; };
 
 /* ----- 第六區：找熱門 ----- */
-// Google 沒有公開搜尋次數，改用：台中未來 7 天的排片數（影城會多排熱門片），或 TMDB 熱門度
+// Google 沒有公開搜尋次數，改用：這一區未來 7 天的排片數（影城會多排熱門片），或 TMDB 熱門度
 function hotList() {
   const now = Date.now(), week = now + 7 * 86400e3;
   const m = new Map();
@@ -1841,7 +1918,7 @@ function renderHotView() {
   if (wait) return wait;
   const byTmdb = state.hotBy === 'tmdb';
   let list = hotList();
-  let note = '依台中各影城未來 7 天排了幾場排序。影城通常會幫熱門片排比較多場、開比較大的廳。';
+  let note = `依${areaName()}各影城未來 7 天排了幾場排序。影城通常會幫熱門片排比較多場、開比較大的廳。`;
   let extra = '';
   if (byTmdb) {
     if (!getKey()) return chipsHot() + noKeyHTML();
@@ -1866,7 +1943,7 @@ function renderHotView() {
         ${miniPoster(g.f.id, i < 3 ? 'w185' : 'w92')}
         <div class="grow">
           <div class="t">${esc(g.f.title)} ${ratingBadge(g.f.rating)}</div>
-          <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}台中 ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `<span class="nb">（特殊廳 ${g.sp}）</span>` : ''}</div>
+          <div class="s">${byTmdb ? `熱門度 ${Math.round(val).toLocaleString()} · ` : ''}${areaName()} ${g.ths.size} 間 · 7 天 ${g.n} 場${g.sp ? `<span class="nb">（特殊廳 ${g.sp}）</span>` : ''}</div>
           <div class="bar"><i style="width:${Math.max(4, Math.round(val / top * 100))}%"></i></div>
           <div class="s">下一場 ${when}${(v => v != null ? ` · <span class="score"><i class="st">★</i> ${v.toFixed(1)}</span>` : '')(scoresOf(g.f.id).score)}</div>
         </div>
@@ -1879,7 +1956,7 @@ function renderHotView() {
     ${byTmdb ? '<p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>' : CREDIT}`;
 }
 function chipsHot() {
-  return `<div class="chips">${[['shows', '台中排片數'], ['tmdb', 'TMDB 熱門度']].map(([k, l]) => `<button class="chip ${state.hotBy === k ? 'on' : ''}" data-action="hot-by" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="chips">${[['shows', `${areaName()}排片數`], ['tmdb', 'TMDB 熱門度']].map(([k, l]) => `<button class="chip ${state.hotBy === k ? 'on' : ''}" data-action="hot-by" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 
 const CREDIT = '<p class="credit">場次資料來自各影城官網與開眼電影網，實際場次以各影城官網為準。</p>';
@@ -2098,6 +2175,9 @@ document.addEventListener('click', e => {
   if (a.classList.contains('chip')) { const k = Object.keys(a.dataset).find(x => x !== 'action'); lastChip = { act, k, v: k ? a.dataset[k] : undefined }; }
   else lastChip = null;
   if (act === 'go') goView(a.dataset.view);
+  else if (act === 'area-open') openArea();
+  else if (act === 'area-close') backArea();
+  else if (act === 'area-pick') { setArea(a.dataset.area); backArea(); }
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
   else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
@@ -2168,7 +2248,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('#settings').hidden) navCur().settings ? history.back() : closeSettings();
+    if (!$('#area-sheet').hidden) backArea();
+    else if (!$('#settings').hidden) navCur().settings ? history.back() : closeSettings();
     else if (!$('#st-sheet').hidden) navCur().st ? history.back() : closeShowtimes();
     else if (!$('#detail').hidden) navCur().detail ? history.back() : closeDetail();
     else if (state.view !== 'home') history.back();
@@ -2223,6 +2304,7 @@ window.addEventListener('popstate', ev => {
   applyNav(st);
 });
 function applyNav(st) {
+  if (!st.area) closeArea();
   if (!st.settings) closeSettings();
   if (!st.st && !$('#st-sheet').hidden) closeShowtimes();
   if (st.detail) { if (state.detailId !== st.detail || $('#detail').hidden) openDetail(st.detail, false); }
@@ -2262,6 +2344,7 @@ history.replaceState({ view: 'home', idx: 0 }, '');
 render();
 loadShowtimes();
 loadExtraRatings();
+setTimeout(() => { for (const k in AREAS) new Image().src = `assets/3d/area-${k}.webp`; }, 2500);   // 先抓好區域圖示，第一次打開選單就看得到
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - ST.fetchedAt > 30 * 60 * 1000) loadShowtimes(true);
@@ -2280,7 +2363,7 @@ async function checkNewVersion() {
     if (!version || !newerThan(version, APP_VERSION)) return;
     if (sessionStorage.getItem('movie.reloadedFor') === version) return;   // 這個版本已經重載過一次
     // 正在看某一頁時不打斷，回首頁或下次打開再更新
-    if (state.view !== 'home' || !$('#st-sheet').hidden || !$('#detail').hidden || !$('#settings').hidden) return;
+    if (state.view !== 'home' || !$('#st-sheet').hidden || !$('#detail').hidden || !$('#settings').hidden || !$('#area-sheet').hidden) return;
     sessionStorage.setItem('movie.reloadedFor', version);
     location.replace(location.pathname + '?v=' + encodeURIComponent(version));
   } catch {}
