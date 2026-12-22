@@ -112,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.52.3';
+const APP_VERSION = '1.52.4';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -855,17 +855,19 @@ function upcoming() {
 
 function renderHome() {
   const up = ST.data ? upcoming() : [];
-  const nFilm = new Set(up.map(s => s.f)).size;
+  // 正在上映＝還有場次的片，扣掉「之後才有場次」的（那些算在即將上映，兩張卡不重複算）
+  const later = ST.data ? laterFilms() : [];
+  const nFilm = new Set(up.map(s => s.f)).size - later.length;
   const soon = up.filter(s => s.start <= Date.now() + 3 * 3600e3).length;
   const halls = [...hallStats(up).keys()].slice(0, 4).join('、');
   const info = {
-    film: ST.data ? `${nFilm} 部電影有場次` : '',
+    film: ST.data ? `${nFilm} 部正在上映` : '',
     theater: ST.data ? `台中 ${new Set(up.map(s => s.t)).size} 間影城有場次` : '',
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: 'IMDb 評分・票房・歷史經典',
     hot: ST.data ? hotList()[0]?.f.title || '' : '',   // 排片最多的片（前面的火焰圖示就是「排片最多」）
-    soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
+    soon: ST.data ? `${later.length} 部之後才有場次` : '',
   };
   // 接下來 9 小時，每小時幾場；前 3 根（藍色）加起來就是「接下來 3 小時有 N 場」
   const now = Date.now(), per = Array(9).fill(0);
