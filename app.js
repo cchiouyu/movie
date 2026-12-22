@@ -112,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.52.1';
+const APP_VERSION = '1.52.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -173,6 +173,7 @@ async function openDetail(id, push = true) {
     if (!d.overview) {
       try { const en = await tmdb(`/movie/${id}`, { language: 'en-US' }); d.overview = en.overview; d.overviewEn = true; } catch {}
     }
+    await ensureZh(d);
     if (state.detailId !== id) return;
     toTraditional(d);
     el.innerHTML = detailHTML(d);
@@ -209,6 +210,35 @@ function toTraditional(d) {
   for (const c of d.credits?.cast || []) { c.name = t(c.name); c.character = t(c.character); }
   for (const c of d.credits?.crew || []) c.name = t(c.name);
   return d;
+}
+
+/* 片名優先用中文 */
+// TMDB 沒有填台灣中文片名的片，title 會是英文（或日文、韓文原名）：
+//  - 華語片：中文其實放在原文片名（original_title），兩個對調
+//  - 其他片：改找 TMDB 上其他地區的中文片名（台灣 > 香港 > 中國／新加坡），真的都沒有才顯示原來的
+const hasHan = s => /\p{Script=Han}/u.test(s || '');
+const isZh = s => hasHan(s) && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(s);
+const zhOk = m => isZh(m.title) || (hasHan(m.title) && m.title !== m.original_title);   // 「…の…」這種台灣片名也算中文
+function swapZh(m) {
+  if (!zhOk(m) && ['zh', 'cn'].includes(m.original_language) && hasHan(m.original_title)) [m.title, m.original_title] = [m.original_title, m.title];
+  return m;
+}
+const ZHT = new Map();   // TMDB 編號 → 找到的中文片名（沒有就是空字串）
+async function findZhTitle(id) {
+  if (ZHT.has(id)) return ZHT.get(id);
+  const d = await tmdb(`/movie/${id}`, { append_to_response: 'translations,alternative_titles' });
+  const tr = (d.translations?.translations || []).filter(x => x.iso_639_1 === 'zh').map(x => [x.iso_3166_1, x.data?.title]);
+  const alt = (d.alternative_titles?.titles || []).map(x => [x.iso_3166_1, x.title]);
+  const get = (list, c) => list.find(([k, t]) => k === c && isZh(t))?.[1];
+  const zh = get(tr, 'TW') || get(alt, 'TW') || get(tr, 'HK') || get(alt, 'HK') || get(tr, 'CN') || get(alt, 'CN') || get(tr, 'SG') || '';
+  ZHT.set(id, zh);
+  return zh;
+}
+// 找不到或連不上就維持原來的片名，不影響其他內容
+async function ensureZh(m) {
+  swapZh(m);
+  if (!zhOk(m)) { try { const zh = await findZhTitle(m.id); if (zh) m.title = zh; } catch {} }
+  return m;
 }
 
 function closeDetail() {
@@ -1214,8 +1244,17 @@ async function loadSoon() {
   try {
     const pages = await Promise.all([1, 2, 3].map(page => tmdb('/movie/upcoming', { region: 'TW', page }).catch(e => page === 1 ? Promise.reject(e) : { results: [] })));
     const seen = new Set();
-    SOON.list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id))
-      .map(m => ({ ...m, title: (window.S2T || (x => x))(m.title) }));
+    const list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id)).map(m => swapZh({ ...m }));
+    const t2 = m => { m.title = (window.S2T || (x => x))(m.title); return m; };
+    // 還沒有中文片名的（只看會列出來的），再去找；最多等 2 秒就先顯示，晚到的再補上
+    const t = today();
+    const fix = Promise.all(list.filter(m => m.release_date > t && !zhOk(m)).map(m => ensureZh(m).then(t2)));
+    list.forEach(t2);
+    let late = false;
+    fix.then(() => { if (late && state.view === 'soon') render(); });
+    await Promise.race([fix, new Promise(r => setTimeout(r, 2000))]);
+    late = true;
+    SOON.list = list;
     SOON.t = Date.now();
   } catch (e) { SOON.error = e; }
   SOON.loading = false;
