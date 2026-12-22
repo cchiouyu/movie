@@ -492,11 +492,6 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
 .bo-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #b8862e, #f2c766 70%, #ffe3a0); box-shadow: 0 0 8px rgba(242,199,102,.55); }
 .bo-row:not(.top) .bo-bar i { background: linear-gradient(90deg, #7a6440, #c8a868); box-shadow: none; }
-.next-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px;
-  color: #e6c77c; background: rgba(201,162,75,.15); border: 1px solid rgba(201,162,75,.5); box-shadow: 0 0 12px -4px rgba(201,162,75,.6); white-space: nowrap; }
-.next-pill b { color: #fff; font-weight: 700; }
-.next-pill span { color: #e0bd6a; font-weight: 600; }
-.next-pill:active { opacity: .7; }
 .bo-row > .grow { flex: 1; min-width: 0; }
 /* v1.45.1：海報恢復原本大小；票房海報跟好評一樣大，名次移到海報左上角 */
 .rate-item .poster { width: calc((100vw - 52px) / 3); }
@@ -516,10 +511,7 @@ body.at-home main > .hint { flex: none; margin: 6px 4px 0; }
 .bo-row > .grow { padding: 10px 12px 12px; }
 /* v1.45.3：票房文字區上下分散排好；台中沒場次的片用灰色膠囊 */
 .bo-row > .grow { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-.bo-row > .grow .bo-money, .bo-row > .grow .bo-bar, .bo-row > .grow .next-pill { margin-top: 0; }
-.bo-row > .grow .next-pill { align-self: flex-start; }
-.next-pill.off { color: var(--sub); background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); box-shadow: none; cursor: inherit; }
-.next-pill.off span { color: #c8a868; }
+.bo-row > .grow .bo-money, .bo-row > .grow .bo-bar { margin-top: 0; }
 
 /* ===== 按壓回饋：碰到就微縮、變暗，放開彈回 ===== */
 .pfx { transition: transform .22s cubic-bezier(.2, .8, .2, 1), filter .22s ease; }
@@ -564,8 +556,6 @@ a, .linkbtn { color: var(--gold); }
 /* 好評：下一場改金色 */
 .rate-item .next-cell.compact { background-color: rgba(201,162,75,.12) !important; border-color: rgba(201,162,75,.45) !important; }
 .next-cell .nc-ico { color: var(--gold) !important; }
-.next-pill { color: var(--gold); border-color: rgba(201,162,75,.45); background: rgba(201,162,75,.1); }
-.next-pill.off { color: var(--sub); border-color: rgba(138,125,104,.35); background: transparent; }
 .bo-bar i, .hot-row .bar i { background: linear-gradient(90deg, #8a6420, #e0bd6a) !important; }
 .hot-row .score { color: var(--gold); }
 .hot-row .rank { color: var(--sub); }
@@ -615,10 +605,6 @@ a, .linkbtn { color: var(--gold); }
 /* v1.51.2：票房前三名海報放大 */
 .bo-row.top .bo-poster { width: 38vw; max-width: 180px; min-height: calc(min(38vw, 180px) * 1.45); }
 .bo-row.top .t { font-size: 17px; }
-.bo-row .next-pill { white-space: normal; max-width: 100%; line-height: 1.35; }
-.bo-row .next-pill { border-radius: 14px; flex-wrap: wrap; column-gap: 0; row-gap: 2px; }
-.bo-row .next-pill em { font-style: normal; white-space: nowrap; }
-.bo-row .next-pill > span { white-space: nowrap; margin-left: 6px; }
 /* v1.51.6：主畫面 App 剛打開時視窗高度少算一截，首頁卡片改照螢幕高度排到底（--apph 只有主畫面 App 才有） */
 body.at-home { height: var(--apph, 100dvh); }
 html:has(body.at-home) { overflow: hidden; }
@@ -731,9 +717,6 @@ main { padding-left: 14px; padding-right: 14px; }
 .rate-item .rank, .bo-poster > .rank { background: rgba(255,255,255,.94); color: #0c0c0d; border: 0; }
 .bo-bar i { background: #f3db6c !important; box-shadow: none; }
 .bo-row:not(.top) .bo-bar i { background: #f7e9ab !important; }
-.next-pill { background: #e8effd; border: 0; color: #2356bd; box-shadow: none; padding: 6px 12px; }
-.next-pill b { color: #2356bd; } .next-pill span { color: #5b6f97; }
-.next-pill.off { background: #f4f4f5; color: #77777d; } .next-pill.off span { color: #2f68d8; }
 
 /* 電影介紹、時刻表、設定（全螢幕頁） */
 .sheet { background: #f3f3f2; }
@@ -763,7 +746,6 @@ main { padding-left: 14px; padding-right: 14px; }
 .hcard .hc-ico { display: block; width: 34px; right: 12px; top: 12px; filter: brightness(0); opacity: .8; }
 .hcard .hc-t { padding-right: 38px; } .hcard .hc-d { padding-right: 20px; }
 .hcard.on .hc-ico { filter: brightness(0) invert(1); }
-.next-pill.off { white-space: nowrap; }
 .bo-list { margin-top: 12px; }
 .rate-item.pcard .poster { border-radius: 0; box-shadow: none; }
 .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -857,3 +839,17 @@ body.at-home main > .hint .linkbtn { color: #0c0c0d; text-decoration: underline;
 html.sb-dark body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #0c0c0d; z-index: 2147483000; pointer-events: none; }
 html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); height: 18px; z-index: 2147483000; pointer-events: none;
   background: radial-gradient(circle at 18px 18px, #0000 17.5px, #0c0c0d 18px) left top / 18px 18px no-repeat, radial-gradient(circle at 0 18px, #0000 17.5px, #0c0c0d 18px) right top / 18px 18px no-repeat; }
+
+/* 票房的「下一場」膠囊：跟上面的量條一樣寬，文字放左邊（太長才在「台中」前換行），箭頭固定在最右邊、上下置中 */
+.next-pill { display: flex; align-items: center; gap: 4px; width: 100%; padding: 7px 8px 7px 11px; border: 0; border-radius: 14px; font: inherit; font-size: 12.5px; line-height: 1.35;
+  text-align: left; cursor: pointer; background: #e8effd; color: #2356bd; }
+.next-pill .np-t { flex: 1; min-width: 0; }
+.next-pill em { font-style: normal; white-space: nowrap; }
+.next-pill b { font-weight: 700; }
+.next-pill .np-s { color: #5b6f97; font-weight: 600; }
+.next-pill .np-i { flex: none; color: #2f68d8; font-weight: 600; }
+.next-pill .np-a { flex: none; width: 13px; height: 13px; stroke-width: 2.4; color: #2f68d8; }
+.next-pill.off { background: #f4f4f5; color: #77777d; cursor: inherit; }
+/* 票房金額：數字和「萬／億」不拆開，放不下就整組換行 */
+.bo-money { flex-wrap: wrap; gap: 2px 12px; }
+.bo-money > span { white-space: nowrap; }

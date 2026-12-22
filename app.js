@@ -112,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.52.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -308,7 +308,7 @@ function ratingsBoxHTML(d, stFilm) {
     : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
-      ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub} ›</div></a>`
+      ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub}&nbsp;›</div></a>`
       : `<div class="rate-card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${sub}</div></div>`).join('')}</div>${upd}`;
 }
 function detailHTML(d) {
@@ -718,7 +718,7 @@ function renderStSheet() {
         <div class="grow">
           <h2 class="d-title">${esc(f.title)} ${ratingBadge(f.rating)}</h2>
           <div class="d-meta">${f.runtime ? `<span>片長 ${f.runtime} 分</span>` : ''}<span>台中 ${new Set(filmShows.map(s => s.t)).size} 間影城</span></div>
-          <button class="linkbtn info-link" data-action="film-info" data-film="${esc(f.id)}">電影介紹 ›</button>
+          <button class="linkbtn info-link" data-action="film-info" data-film="${esc(f.id)}">電影介紹&nbsp;›</button>
         </div>
       </div>
       <div class="chips">${dates.map(d => `<button class="chip ${d === ST.date ? 'on' : ''}" data-action="st-date" data-date="${d}">${dateLabel(d)}</button>`).join('')}</div>
@@ -1054,7 +1054,7 @@ function renderTheaterView() {
   }).join('');
   const site = safeUrl(th.site || '');
   const todayN = mine.filter(s => s.d === t && s.start > now).length;
-  return `<div class="thcard"><div class="nm">${esc(th.name)}</div><div class="m">${esc(brandOf(th.name))} · 今天還有 ${todayN} 場${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">官網訂票 ›</a>` : ''}</div></div>
+  return `<div class="thcard"><div class="nm">${esc(th.name)}</div><div class="m">${esc(brandOf(th.name))} · 今天還有 ${todayN} 場${site ? ` · <a href="${esc(site)}" target="_blank" rel="noopener">官網訂票&nbsp;›</a>` : ''}</div></div>
     ${dateChips(dates)}
     ${films.length ? cards : `<div class="empty">${dates.length ? '這天的場次都已開演' : '目前沒有這間影城的場次資料'}</div>`}
     ${CREDIT}`;
@@ -1446,14 +1446,14 @@ function medal(n) {
 function nextPill(fid, nx, ths) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
-  return `<button class="next-pill" data-action="open-st" data-film="${esc(fid)}">下一場 <b>${day} ${nx.time}</b> <span>台中 ${ths} 間</span> ›</button>`;
+  return `<button class="next-pill" data-action="open-st" data-film="${esc(fid)}"><span class="np-t"><em>下一場 <b>${day} ${nx.time}</b></em> <em class="np-s">台中 ${ths} 間</em></span>${ico('right', 'np-a')}</button>`;
 }
 function nextCell(fid, nx, ths, compact = false) {
   const [, m, d] = nx.d.split('-').map(Number);
   const day = nx.d === today() ? '今天' : `${m}/${d}`;
   // compact：放在評分格子旁邊（找好評），日期移到小字，時間大字
   if (compact) return `<button class="next-cell compact" data-action="open-st" data-film="${esc(fid)}">
-      <span class="nc-main"><span class="k">下一場・${day}</span><span class="v">${nx.time}</span><span class="k">台中 ${ths} 間 ›</span></span>
+      <span class="nc-main"><span class="k">下一場・${day}</span><span class="v">${nx.time}</span><span class="k">台中 ${ths} 間&nbsp;›</span></span>
     </button>`;
   return `<button class="next-cell" data-action="open-st" data-film="${esc(fid)}">
       ${ico('clock', 'nc-ico')}
@@ -1488,7 +1488,7 @@ function renderBoxOffice() {
     const [, rm, rd] = f.release.split('-').map(Number);
     // 台中沒在演的片：同一個位置放灰色膠囊，下半部不會空著
     const wk = Math.max(1, Math.ceil((Date.now() - new Date(f.release)) / 7 / 86400e3));
-    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off"><em>上映第 ${wk} 週・</em><em>台中沒有場次</em> <span>介紹 ›</span></span>`;
+    const stLine = f.tc ? nextPill(f.tc.fid, f.tc.next, f.tc.ths) : `<span class="next-pill off"><span class="np-t"><em>上映第 ${wk} 週・</em><em>台中沒有場次</em></span><span class="np-i">介紹</span>${ico('right', 'np-a')}</span>`;
     const val = byWeek ? f.week || 0 : f.total;
     return `<div class="bo-row ${i < 3 ? 'top' : ''}" ${f.tc ? `data-action="film-info" data-fallback="st" data-film="${esc(f.tc.fid)}"` : `data-action="bo-info" data-k="${esc(`${f.name}|${f.release}`)}"`}>
         <div class="bo-poster">${p ? `<img loading="lazy" src="${IMG}w342${esc(p)}" alt="">` : `<span>${esc(f.name)}</span>`}
