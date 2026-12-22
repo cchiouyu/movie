@@ -864,7 +864,7 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 
 /* 前三名獎牌（圖片比例 3:4）：海報上的緞帶從上緣掛下來；選熱門的獎牌自己一欄，不碰到海報 */
 .medal { display: block; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
-.rate-item .poster > .medal, .bo-poster > .medal { position: absolute; left: 6px; top: -2px; width: 28px; height: 37px; z-index: 2; }
-.hot-row .rank.top .medal { width: 20px; height: 27px; margin: 0 auto; }
+.rate-item .poster > .medal, .bo-poster > .medal { position: absolute; left: 5px; top: -2px; width: 33px; height: 44px; z-index: 2; }   /* 第 4 名的號碼是 30px，獎牌大 10% */
+.hot-row .rank.top .medal { width: 23px; height: 31px; margin: 0 auto; }   /* 號碼高 21px，一樣大 10% */
 .hot-row.top3 .s { white-space: normal; }   /* 前三名旁邊比較窄：放不下就換行，不要變成點點點 */
 .nb { white-space: nowrap; }
