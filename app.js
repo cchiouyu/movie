@@ -127,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.54.3';
+const APP_VERSION = '1.54.4';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -471,12 +471,11 @@ function dataUrls(file) {
   return urls;
 }
 
-async function loadShowtimes(manual = false) {
-  if (ST.loading) return;
-  const area = AREA, req = ++ST.req;   // 抓到一半換了區域：舊的結果不要
-  ST.loading = true; ST.error = null;
-  render();
-  try {
+// 抓一個區域的場次，存進 ST.kept；同一區正在抓就等同一次
+const FETCHING = {};
+const AREA_FRESH = 30 * 60 * 1000;
+function fetchArea(area) {
+  return FETCHING[area] ||= (async () => {
     let data = null, lastErr = null;
     for (const u of dataUrls(`${area}.json`)) {
       try {
@@ -487,11 +486,21 @@ async function loadShowtimes(manual = false) {
       } catch (e) { lastErr = e; }
     }
     if (!data) throw lastErr || new Error('NETWORK');
-    if (req !== ST.req) return;
     indexShowtimes(data);
+    return ST.kept[area] = { data, at: Date.now() };
+  })().finally(() => { delete FETCHING[area]; });
+}
+
+async function loadShowtimes(manual = false) {
+  if (ST.loading) return;
+  const area = AREA, req = ++ST.req;   // 抓到一半換了區域：舊的結果不要
+  ST.loading = true; ST.error = null;
+  render();
+  try {
+    const { data, at } = await fetchArea(area);
+    if (req !== ST.req) return;
     ST.data = data;
-    ST.fetchedAt = Date.now();
-    ST.kept[area] = { data, at: ST.fetchedAt };
+    ST.fetchedAt = at;
     if (manual) toast('場次已更新');
   } catch (e) {
     if (req !== ST.req) return;
@@ -518,7 +527,7 @@ function setArea(a) {
   ST.req++; ST.loading = false; ST.error = null;
   Object.assign(ST, { data: k?.data || null, fetchedAt: k?.at || 0, date: null, query: '', filmId: null, ver: 'all', th: 'all', lang: 'all' });
   render();
-  if (!k || Date.now() - k.at > 30 * 60 * 1000) loadShowtimes();
+  if (!k || Date.now() - k.at > AREA_FRESH) loadShowtimes();
 }
 
 // 選擇區域的選單（首頁點標題，從下面滑出來）
@@ -533,32 +542,119 @@ async function loadAreaCounts() {
       break;
     } catch {}
   }
-  if (!$('#area-sheet').hidden) renderAreaSheet();
+  if (areaOpen()) renderAreaSheet();
 }
+// 已經開著時只改有變的地方（影城數、打勾），整個重畫會讓選單再滑上來一次
 function renderAreaSheet() {
-  const count = k => k === AREA && ST.data ? new Set(upcoming().map(s => s.t)).size : AC.data?.[k]?.theaters;
-  $('#area-sheet').innerHTML = `<div class="area-mask" data-action="area-close"></div>
+  const el = $('#area-sheet');
+  const kept = k => { const d = ST.kept[k]?.data; return d && new Set(d.shows.map(s => s.t)).size; };
+  const on = picking || AREA;
+  const html = `<div class="area-mask" data-action="area-close"></div>
     <div class="area-panel" role="dialog" aria-modal="true" aria-label="選擇區域">
       <span class="area-grab" aria-hidden="true"></span>
       <h2>選擇區域</h2>
       <div class="area-grid">${Object.entries(AREAS).map(([k, a]) => {
-        const n = count(k), sub = [n ? `${n} 間影城` : '', a.note ? `（${a.note}）` : ''].filter(Boolean);
-        return `<button class="area-card ${k === AREA ? 'on' : ''}" data-action="area-pick" data-area="${k}" aria-pressed="${k === AREA}">
-          ${k === AREA ? '<span class="area-ck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : ''}
-          <span class="area-pic"><img src="assets/3d/area-${k}.webp" alt=""></span><b>${a.name}</b><small>${sub.join('<br>')}</small></button>`;
+        const n = AC.data?.[k]?.theaters || kept(k), sub = [n ? `${n} 間影城` : '', a.note ? `（${a.note}）` : ''].filter(Boolean);
+        return `<button class="area-card ${k === on ? 'on' : ''}" data-action="area-pick" data-area="${k}" aria-pressed="${k === on}">
+          <span class="area-ck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          <span class="area-pic"><img src="assets/3d/area-${k}.webp" alt="" draggable="false"></span><b>${a.name}</b><small>${sub.join('<br>')}</small></button>`;
       }).join('')}</div>
     </div>`;
+  if ($('.area-panel', el)) patchHTML(el, html); else el.innerHTML = html;
 }
+const areaOpen = () => $('#area-sheet').classList.contains('show');
+let areaTimer = null, picking = null;
 function openArea(push = true) {
   const el = $('#area-sheet');
-  if (!el.hidden) return;
+  if (areaOpen()) return;
   if (push) navPush({ ...navCur(), area: 1 });
+  clearTimeout(areaTimer);
   el.hidden = false;
   renderAreaSheet();
+  el.offsetHeight;             // 先算好「在畫面下面」的位置，加上 show 才會滑上來
+  el.classList.add('show');
   loadAreaCounts();
+  // 先把另外兩區的場次抓好（壓縮後各約 30 KB），選了就能直接換，不會先看到空白的卡片
+  for (const k in AREAS) if (k !== AREA && !(Date.now() - ST.kept[k]?.at < AREA_FRESH)) fetchArea(k).catch(() => {});
 }
-function closeArea() { const el = $('#area-sheet'); if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } }
-const backArea = () => navCur().area ? history.back() : closeArea();
+// 往下滑出去，動畫結束才拿掉
+function closeArea() {
+  const el = $('#area-sheet');
+  if (!areaOpen()) return;
+  el.classList.remove('show', 'drag');
+  const panel = $('.area-panel', el), mask = $('.area-mask', el);
+  panel.style.transform = mask.style.opacity = '';
+  clearTimeout(areaTimer);
+  areaTimer = setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 320);
+}
+function backArea() {
+  if (!areaOpen()) return;
+  const pushed = navCur().area;
+  closeArea();
+  if (pushed) history.back();
+}
+// 選了一區：先打勾，場次還沒抓好就等一下（最多 4 秒），資料到了才換畫面、收起選單
+async function pickArea(a) {
+  if (picking || !areaOpen()) return;
+  if (a === AREA) return backArea();
+  picking = a;
+  renderAreaSheet();
+  if (!ST.kept[a]) await Promise.race([fetchArea(a).catch(() => {}), new Promise(r => setTimeout(r, 4000))]);
+  picking = null;
+  setArea(a);
+  backArea();
+}
+// 按住選單往下拖就收起來：拖超過 70px 或快速往下甩就關，不夠就彈回去
+{
+  const el = $('#area-sheet');
+  let d = null, moved = false;
+  el.addEventListener('pointerdown', e => {
+    moved = false;
+    if (e.button > 0 || !e.isPrimary || !areaOpen()) return;
+    d = { id: e.pointerId, y: e.clientY, dy: 0, h: $('.area-panel', el).offsetHeight, v: 0, py: e.clientY, pt: e.timeStamp };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id || !areaOpen()) return;
+    const dy = e.clientY - d.y;
+    if (!moved && Math.abs(dy) < 6) return;
+    if (!moved) { moved = true; d.y += Math.sign(dy) * 6; el.classList.add('drag'); }
+    d.dy = Math.max(0, e.clientY - d.y);
+    if (e.timeStamp > d.pt) d.v = .4 * d.v + .6 * (e.clientY - d.py) / (e.timeStamp - d.pt);
+    d.py = e.clientY; d.pt = e.timeStamp;
+    $('.area-panel', el).style.transform = `translateY(${d.dy}px)`;
+    $('.area-mask', el).style.opacity = Math.max(0, 1 - d.dy / d.h);
+  }, { passive: true });
+  const end = e => {
+    if (!d || e.pointerId !== d.id) return;
+    const { dy, h, v, pt } = d; d = null;
+    if (!moved || !areaOpen()) return;
+    const flick = e.type === 'pointerup' && e.timeStamp - pt < 100 && v > .3;
+    if (dy > Math.min(70, h / 4) || (flick && dy > 12)) return backArea();
+    el.classList.remove('drag');
+    $('.area-panel', el).style.transform = $('.area-mask', el).style.opacity = '';
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+  el.addEventListener('touchmove', e => { if (moved && e.cancelable) e.preventDefault(); }, { passive: false });   // 拖選單時後面的頁面不要跟著動
+  // 拖完放開的那一下不算點到卡片
+  el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+}
+
+// 只把有變的文字、屬性換掉，圖片和沒變的元素留著（整塊重畫，圖片會閃一下）
+function patchNode(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+  if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
+  if (a.nodeType !== 1) return;
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  patchKids(a, b);
+}
+function patchKids(a, b) {
+  const old = [...a.childNodes];
+  [...b.childNodes].forEach((n, i) => old[i] ? patchNode(old[i], n) : a.append(n));
+  old.slice(b.childNodes.length).forEach(n => n.remove());
+}
+function patchHTML(el, html) { const t = document.createElement('div'); t.innerHTML = html; patchKids(el, t); }
 
 function indexShowtimes(data) {
   data.filmById = Object.fromEntries(data.films.map(f => [f.id, f]));
@@ -861,13 +957,13 @@ function render() {
 }
 function renderPage() {
   const v = VIEWS[state.view] ? state.view : 'home';
-  $('#title').textContent = VIEWS[v].title;
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
   const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'glasses', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
   if (v === 'home') { const src = `assets/3d/area-${AREA}.webp`, logo = $('#logo'); if (logo.getAttribute('src') !== src) logo.src = src; }
-  if (v === 'home') $('#title').innerHTML = `<button class="area-btn" data-action="area-open" aria-haspopup="dialog" aria-label="${esc(VIEWS.home.title)}，點這裡換區域">${esc(VIEWS.home.title)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button>`;
-  else $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
+  const title = v === 'home' ? `<button class="area-btn" data-action="area-open" aria-haspopup="dialog" aria-label="${esc(VIEWS.home.title)}，點這裡換區域">${esc(VIEWS.home.title)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button>`
+    : esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
+  if ($('#title')._html !== title) { $('#title').innerHTML = title; $('#title')._html = title; }
   const view = $('#view');
   if (v === 'film') {
     // 有輸入框：輸入框已存在時只更新結果，避免打字時鍵盤被收起
@@ -890,6 +986,7 @@ function renderPage() {
     return;
   }
   const fn = { home: renderHome, theater: renderTheaterView, time: renderTimeView, hall: renderHallView, rating: renderRatingView, hot: renderHotView, soon: renderSoonView }[v];
+  if (v === 'home' && $('.hgrid', view)) { patchHTML(view, fn()); return; }
   keepChips(view, () => { view.innerHTML = fn(); });
 }
 
@@ -957,8 +1054,8 @@ function renderHome() {
   const bars = `<span class="h-bars" aria-hidden="true">${per.map((n, i) => `<i class="${i < 3 ? 'on' : ''}" style="height:${Math.max(9, Math.round(n / top * 100))}%"></i>`).join('')}</span>`;
   const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.62 5.5 6 .78-4.4 4.16 1.12 5.96L12 16.7l-5.34 2.9 1.12-5.96-4.4-4.16 6-.78z"/></svg>';
   const pic = k => `<img class="h-obj" src="assets/3d/${k}.webp?v=2" alt="">`;
-  const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="h-chip">${esc(h)}</span>`).join('') : `<span class="ts">${esc(info.hall)}</span>`;
-  const txt = k => `<span class="gt"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>`;
+  const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="h-chip">${esc(h)}</span>`).join('') : info.hall ? `<span class="ts">${esc(info.hall)}</span>` : '<span class="h-chip" style="visibility:hidden">IMAX</span>';
+  const txt = k => `<span class="gt"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k]) || '&nbsp;'}</span></span>`;
   const T = (k, inner) => `<button class="hcell c-${k}" data-action="go" data-view="${k}">${inner}</button>`;
   const tiles = [
     T('film', `<span class="h-inset">${pic('camera')}</span><span class="h-foot">${txt('film')}<span class="h-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span></span>`),
@@ -2177,7 +2274,7 @@ document.addEventListener('click', e => {
   if (act === 'go') goView(a.dataset.view);
   else if (act === 'area-open') openArea();
   else if (act === 'area-close') backArea();
-  else if (act === 'area-pick') { setArea(a.dataset.area); backArea(); }
+  else if (act === 'area-pick') pickArea(a.dataset.area);
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
   else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
@@ -2248,7 +2345,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('#area-sheet').hidden) backArea();
+    if (areaOpen()) backArea();
     else if (!$('#settings').hidden) navCur().settings ? history.back() : closeSettings();
     else if (!$('#st-sheet').hidden) navCur().st ? history.back() : closeShowtimes();
     else if (!$('#detail').hidden) navCur().detail ? history.back() : closeDetail();

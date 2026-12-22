@@ -193,7 +193,7 @@ function splitVariant(name, byTitle) {
   return null;
 }
 
-async function scrapeAtmovies(th, films, shows) {
+async function scrapeAtmovies(th, films, shows, prev) {
   const first = parseTheaterPage(await get(`/showtime/${th.id}/${AREA.id}/`), th.id);
   th.site = first.site;
   const pages = [first];
@@ -204,7 +204,20 @@ async function scrapeAtmovies(th, films, shows) {
     for (const f of p.films) if (!films.has(f.id)) films.set(f.id, f);
     shows.push(...p.shows.filter(s => s.d));
   }
-  console.log(`✓ ${th.name}（開眼）：${pages.map(p => `${p.date} ${p.shows.length} 場`).join('、')}`);
+  // 清晨開眼的影城頁還停在昨天，點到今天卻是空的（之後才補上）：上次抓到過的先留著，不要被空的蓋掉
+  const today = new Date(Date.now() + (8 - 5) * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+  for (const p of pages) {
+    if (p.shows.length || !p.date || p.date < today) continue;
+    const old = (prev?.shows || []).filter(s => s.t === th.id && s.d === p.date);
+    if (!old.length) continue;
+    for (const s of old) {
+      const f = films.has(s.f) ? null : prev.films?.find(x => x.id === s.f);
+      if (f) films.set(f.id, f);
+      shows.push(s);
+    }
+    p.kept = old.length;
+  }
+  console.log(`✓ ${th.name}（開眼）：${pages.map(p => `${p.date} ${p.shows.length} 場${p.kept ? `（開眼是空的，沿用上次 ${p.kept} 場）` : ''}`).join('、')}`);
 }
 
 const VERSION_ALIAS = [
@@ -273,7 +286,7 @@ async function scrapeArea(area) {
   const worker = async () => { for (let th; (th = queue.shift());) await oneAtmovies(th); };
   const oneAtmovies = async th => {
     try {
-      await scrapeAtmovies(th, films, shows);
+      await scrapeAtmovies(th, films, shows, prev);
     } catch (e) {
       failed.push(th.name);
       console.warn(`✗ ${th.name}：${e.message}`);
@@ -303,7 +316,7 @@ async function scrapeArea(area) {
       continue;
     }
     // 秀泰官網沒有資料就退回開眼
-    try { await scrapeAtmovies(th, films, shows); }
+    try { await scrapeAtmovies(th, films, shows, prev); }
     catch (e) { failed.push(th.name); console.warn(`✗ ${th.name}：${e.message}`); }
   }
 

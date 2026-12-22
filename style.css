@@ -48,7 +48,7 @@ a { color: var(--blue); text-decoration: none; }
   line-height: 1.25; padding: 6px 0 2px; overflow: visible; -webkit-font-smoothing: antialiased; }
 body:not(.at-home) .topbar h1 { overflow: hidden; text-overflow: ellipsis; padding-top: 8px; }
 /* 首頁標題前：選到的區域的圖示（台北 101、東泉辣椒醬、孔廟），點了一樣開區域選單 */
-.topbar .logo { height: 46px; width: auto; max-width: 46px; object-fit: contain; flex: none; margin: 0 10px 0 0; }
+.topbar .logo { height: 46px; width: 44px; object-fit: contain; flex: none; margin: 0 8px 0 0; }   /* 三個圖示寬窄不同，放在一樣寬的格子裡，標題才不會跟著移動 */
 body:not(.at-home) .topbar .logo { display: none; }
 .topbar .back { margin-left: -10px; margin-right: 2px; flex: none; }
 body:not(.at-home) .topbar h1 { font-size: 24px; }
@@ -746,7 +746,7 @@ main { padding-left: 14px; padding-right: 14px; }
 
 /* ----- 首頁：白卡片＋3D 物件 ----- */
 body.at-home { background: transparent; color: #0c0c0d; }
-body.at-home .topbar { background: transparent; padding-left: 20px; padding-right: 16px; align-items: center; }
+body.at-home .topbar { background: transparent; padding-left: 14px; padding-right: 16px; align-items: center; }
 body.at-home .topbar h1 { color: #0c0c0d; font-size: 27px; letter-spacing: 0; }
 body.at-home #btn-settings { width: 40px; height: 40px; color: #0c0c0d; background: #fff; box-shadow: 0 1px 2px rgba(20,20,30,.05), 0 6px 18px rgba(20,20,30,.05); }
 body.at-home main { padding-left: 14px; padding-right: 14px; }
@@ -780,7 +780,7 @@ body.at-home main > .hint .linkbtn { color: #0c0c0d; text-decoration: underline;
 
 /* 選時段：每小時場數，藍色是接下來 3 小時 */
 .h-bars { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 5px; margin-bottom: 10px; }
-.h-bars i { flex: 1; border-radius: 5px; background: #ececee; }
+.h-bars i { flex: 1; border-radius: 5px; background: #ececee; transition: height .3s ease; }
 .h-bars i.on { background: #5b8dec; }
 
 /* 選影城：物件在右上角 */
@@ -870,11 +870,17 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 
 /* ----- 選擇區域：首頁標題點了從下面滑出來 ----- */
 .area-btn { display: inline-flex; align-items: center; gap: 7px; padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; }
+.area-btn.pressed, .logo.pressed { transform: none; }   /* 標題和圖示按下去只變暗，不縮小，位置不動 */
 .area-btn svg { width: 19px; height: 19px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
-#area-sheet { position: fixed; inset: 0; z-index: 900; }
-.area-mask { position: absolute; inset: 0; background: rgba(12,12,13,.34); animation: area-fade .2s ease-out; }
+#area-sheet { position: fixed; inset: 0; z-index: 900; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#area-sheet:not(.show) { pointer-events: none; }
+/* 上緣是透明的，往下才變暗：iOS 狀態列的底色是照畫面上緣取的，上緣一變暗它會慢半拍才跟上，看起來像閃一下 */
+.area-mask { position: absolute; inset: 0; background: linear-gradient(rgba(12,12,13,0) 0, rgba(12,12,13,.34) 60%); opacity: 0; transition: opacity .28s ease; }
+#area-sheet.show .area-mask { opacity: 1; }
 .area-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: #f3f3f2; color: #0c0c0d;
-  border-radius: 30px 30px 0 0; padding: 10px 14px calc(16px + max(env(safe-area-inset-bottom), 14px)); animation: area-up .26s cubic-bezier(.2,.8,.3,1); }
+  border-radius: 30px 30px 0 0; padding: 10px 14px calc(16px + max(env(safe-area-inset-bottom), 14px)); transform: translateY(100%); transition: transform .3s cubic-bezier(.25,.8,.3,1); }
+#area-sheet.show .area-panel { transform: none; }
+#area-sheet.drag .area-panel, #area-sheet.drag .area-mask { transition: none; }
 .area-grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: #d3d3d6; margin: 0 auto 16px; }
 .area-panel h2 { font-size: 20px; font-weight: 700; margin: 0 6px 14px; }
 .area-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
@@ -885,9 +891,8 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .area-pic img { display: block; height: 104px; max-width: 88px; object-fit: contain; }
 .area-card b { font-size: 18px; font-weight: 650; line-height: 1.25; margin-top: 9px; }
 .area-card small { font-size: 11.5px; line-height: 1.35; color: #77777d; margin-top: 1px; min-height: 2.7em; }
-.area-ck { position: absolute; right: 13px; top: 13px; width: 21px; height: 21px; border-radius: 50%; background: #0c0c0d; display: grid; place-items: center; }
+.area-ck { position: absolute; right: 13px; top: 13px; width: 21px; height: 21px; border-radius: 50%; background: #0c0c0d; display: none; place-items: center; }
+.area-card.on .area-ck { display: grid; }
 .area-ck svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 360px) { .area-pic { height: 100px; } .area-pic img { height: 88px; max-width: 74px; } .area-grid { gap: 7px; } }
-@keyframes area-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes area-up { from { transform: translateY(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .area-mask, .area-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .area-mask, .area-panel { transition: none; } }
