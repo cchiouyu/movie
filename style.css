@@ -792,8 +792,8 @@ body.at-home main > .hint .linkbtn { color: #0c0c0d; text-decoration: underline;
 .h-bars i { flex: 1; border-radius: 5px; background: #ececee; }
 .h-bars i.on { background: #5b8dec; }
 
-/* 選影城、選熱門：物件在右上角 */
-.c-theater .h-obj, .c-hot .h-obj { position: absolute; right: 12px; top: 10px; height: 60%; }
+/* 選影城：物件在右上角 */
+.c-theater .h-obj { position: absolute; right: 12px; top: 10px; height: 60%; }
 
 /* 選特殊廳 */
 .c-hall { flex-direction: row; align-items: stretch; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 17px; }
@@ -824,7 +824,7 @@ body.at-home main > .hint .linkbtn { color: #0c0c0d; text-decoration: underline;
   .c-film { padding: 7px; } .c-hall { padding: 7px 7px 7px 17px; } .c-soon { padding: 0 0 0 17px; }
   .hcell .ts { font-size: 11px; letter-spacing: -.3px; }
   .h-foot { padding: 7px 2px 3px 10px; } .h-go { display: none; }
-  .c-theater .h-obj, .c-hot .h-obj { height: 50%; top: 7px; right: 10px; }
+  .c-theater .h-obj { height: 50%; top: 7px; right: 10px; }
   .h-bars { margin-bottom: 5px; } .h-bars i { border-radius: 3px; }
   .h-chips { flex-wrap: nowrap; } .h-chip { font-size: 10px; padding: 5px 7px; } .c-hall .gt { gap: 6px; } .c-hall .h-inset { width: 36%; }
   .h-chip:nth-child(n+3) { display: none; }
@@ -853,3 +853,12 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 /* 票房金額：數字和「萬／億」不拆開，放不下就整組換行 */
 .bo-money { flex-wrap: wrap; gap: 2px 12px; }
 .bo-money > span { white-space: nowrap; }
+
+/* 首頁選熱門：🔥＝排片最多，片名完整顯示（長的換行，盡量在「：」或空格換）；爆米花排在片名上方的空間裡，片名變兩三行時自動縮小 */
+.c-hot { display: grid; grid-template: minmax(0, 1fr) auto auto / 1fr auto; row-gap: 2px; }
+.c-hot .tt { grid-area: 2 / 1; }
+.c-hot .ts { grid-area: 3 / 1 / 4 / 3; }
+.c-hot .h-obj { position: absolute; grid-area: 1 / 1 / 3 / 3; top: -4px; bottom: 7px; right: 0; left: auto; height: calc(100% - 3px); width: auto; }
+.hcell .h-top1 { display: flex; align-items: flex-start; gap: 4px; white-space: normal; overflow: visible; line-height: 1.4; }
+.h-top1 img { flex: none; height: 16px; width: auto; margin-top: -1px; }
+.h-top1 span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }

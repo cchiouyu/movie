@@ -112,7 +112,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.52.2';
+const APP_VERSION = '1.52.3';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -788,7 +788,7 @@ function renderPage() {
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
   const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'glasses', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
-  $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp" alt="">` : '');
+  $('#title').innerHTML = esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
   const view = $('#view');
   if (v === 'film') {
     // 有輸入框：輸入框已存在時只更新結果，避免打字時鍵盤被收起
@@ -864,7 +864,7 @@ function renderHome() {
     time: ST.data ? `接下來 3 小時有 ${soon} 場` : '',
     hall: ST.data ? (halls || '目前沒有特殊廳場次') : '',
     rating: 'IMDb 評分・票房・歷史經典',
-    hot: ST.data ? `排片最多：${hotList()[0]?.f.title || ''}` : '',
+    hot: ST.data ? hotList()[0]?.f.title || '' : '',   // 排片最多的片（前面的火焰圖示就是「排片最多」）
     soon: ST.data ? `${laterFilms().length} 部之後才有場次` : '',
   };
   // 接下來 9 小時，每小時幾場；前 3 根（藍色）加起來就是「接下來 3 小時有 N 場」
@@ -873,7 +873,7 @@ function renderHome() {
   const top = Math.max(1, ...per);
   const bars = `<span class="h-bars" aria-hidden="true">${per.map((n, i) => `<i class="${i < 3 ? 'on' : ''}" style="height:${Math.max(9, Math.round(n / top * 100))}%"></i>`).join('')}</span>`;
   const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.62 5.5 6 .78-4.4 4.16 1.12 5.96L12 16.7l-5.34 2.9 1.12-5.96-4.4-4.16 6-.78z"/></svg>';
-  const pic = k => `<img class="h-obj" src="assets/3d/${k}.webp" alt="">`;
+  const pic = k => `<img class="h-obj" src="assets/3d/${k}.webp?v=2" alt="">`;
   const hallChips = halls ? halls.split('、').slice(0, 3).map(h => `<span class="h-chip">${esc(h)}</span>`).join('') : `<span class="ts">${esc(info.hall)}</span>`;
   const txt = k => `<span class="gt"><span class="tt">${VIEWS[k].title}</span><span class="ts">${esc(info[k])}</span></span>`;
   const T = (k, inner) => `<button class="hcell c-${k}" data-action="go" data-view="${k}">${inner}</button>`;
@@ -882,7 +882,7 @@ function renderHome() {
     T('time', `${bars}${txt('time')}`),
     T('theater', `${pic('seat')}${txt('theater')}`),
     T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="h-chips">${hallChips}</span></span><span class="h-inset">${pic('glasses')}</span>`),
-    T('hot', `${pic('popcorn')}${txt('hot')}`),
+    T('hot', `${pic('popcorn')}<span class="tt">${VIEWS.hot.title}</span>${info.hot ? `<span class="ts h-top1"><img src="assets/3d/fire.webp" alt="排片最多："><span>${esc(info.hot)}</span></span>` : '<span class="ts">&nbsp;</span>'}`),
     T('rating', `<span class="h-stars">${star.repeat(5)}</span>${txt('rating')}`),
     T('soon', `${txt('soon')}<span class="h-stub">${pic('clapper')}</span>`),
   ].join('');
