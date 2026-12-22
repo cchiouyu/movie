@@ -5,6 +5,11 @@ on:
     # 每兩小時一次（UTC 時間，第 23 分執行，避開整點尖峰）
     - cron: '23 */2 * * *'
   workflow_dispatch: # 可在 Actions 頁面手動執行
+    inputs:
+      areas:
+        description: 只抓哪一區（taipei、taichung、tainan，可用空白隔開；空白＝全部）
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -26,8 +31,10 @@ jobs:
         id: scrape
         # 有一個區域失敗時，其他區域抓到的照樣提交（下一步），最後才把這次執行標成失敗
         continue-on-error: true
-        run: node scripts/scrape.mjs
+        run: node scripts/scrape.mjs $AREAS
         env:
+          # 手動執行時可以只抓某一區（taipei／taichung／tainan），排程執行時是空的＝全部
+          AREAS: ${{ inputs.areas }}
           # 台灣機房的代抓服務（relay/），用來抓威秀、王牌；沒設定時這幾間改用開眼
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}

@@ -172,7 +172,7 @@ export async function times() {
 // 片名前面的括號標版本：(IMAX 夜貓場)、(TITAN 日)、(GC 數位)、(數位 國)…；沒有廳號
 // IV＝INFINITY VISION（迪士尼認證的大銀幕場次）
 const VS_TOKEN = {
-  數位: null, IV: 'INFINITY VISION', DIG: null, '2D': null,
+  數位: null, 待定: null, IV: 'INFINITY VISION', DIG: null, '2D': null,
   IMAX: 'IMAX版', TITAN: 'TITAN廳', ATMOS: '杜比ATMOS廳', GC: 'Gold Class', '4DX': '4DX', MX4D: 'MX4D',
   國: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 粵: '粵語版', 中: '中文版',
 };
@@ -180,9 +180,11 @@ function vieshow(codes) {
   return async function () {
     const out = [];
     let found = 0;
+    const why = [];
     for (const code of codes) {
       const html = await fetchRelay('https://www.vscinemas.com.tw/ShowTimes/ShowTimes/GetShowTimes', { method: 'POST', form: { CinemaCode: code } });
       const blocks = html.split(/class="col-xs-12 LangTW MovieName">/).slice(1);
+      const before = out.length;
       found += blocks.length;   // 同一間分成好幾個代碼時（例如 Gold Class 另外列），有的可能剛好沒有場次
       for (const b of blocks) {
         let raw = text(b.slice(0, b.indexOf('</strong>')));
@@ -196,7 +198,7 @@ function vieshow(codes) {
           }
         }
         // 片名前偶爾有內部代號「J-」「A-」
-        const title = raw.replace(/\s*[（(](普遍級|保護級|輔\d+級|輔導\S*級|限制級)[）)]\s*$/, '')
+        const title = raw.replace(/\s*[（(](普遍級|保護級|輔\d+級|輔導\S*級|限制級|待定)[）)]\s*$/, '')
           .replace(/^[A-Z]-(?!(?:MEN|Men)\b)/, '').trim();
         // 日期段落：「12月16日 星期三」後面接時間；凌晨場標「(隔日)」但仍列在前一天（同開眼）
         const parts = b.split(/class="col-xs-12 LangTW RealShowDate">/).slice(1);
@@ -210,8 +212,9 @@ function vieshow(codes) {
           }
         }
       }
+      if (out.length === before) why.push(`${code}：${blocks.length} 部片、0 場，網頁 ${html.length} 字「${text(html).slice(0, 80)}」`);
     }
-    if (!found) throw new Error(`威秀 ${codes.join('、')}：找不到電影`);
+    if (!found || !out.length) throw new Error(`威秀找不到場次（${why.join('；')}）`);
     return out;
   };
 }
@@ -298,27 +301,31 @@ export async function in89() {
 }
 
 /* ===== 新光 skcinemas.com（經 iPhone 捷徑上傳到 Gist）===== */
-// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港），
-// Base64 編碼後存到 Gist，這裡再讀回來。資料太舊（手機沒跑）就丟錯，改用開眼。
+// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1004 台北獅子林、1005 台北天母），
+// Base64 編碼後存到 Gist（一間一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
 const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
-export async function skcinemas() {
+let gistP = null;   // 三間共用同一次讀取
+async function skcGist() {
   const res = await fetch(`https://api.github.com/gists/${SKC_GIST}`, {
     headers: { 'user-agent': UA, accept: 'application/vnd.github+json' },
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`新光 Gist HTTP ${res.status}`);
-  const gist = await res.json();
-  const file = gist.files?.['skcinemas.html'];
-  if (!file) throw new Error('新光 Gist 沒有 skcinemas.html');
+  return res.json();
+}
+// name：場次頁上目前選中的影城要符合這個名稱，避免手機抓錯間
+const skcinemas = (fileName, name) => async () => {
+  const gist = await (gistP ||= skcGist());
+  const file = gist.files?.[fileName];
+  if (!file) throw new Error(`新光 Gist 沒有 ${fileName}（手機捷徑還沒設定這間）`);
   let content = file.content;
   if (file.truncated) content = await (await fetch(file.raw_url, { signal: AbortSignal.timeout(20000) })).text();
   const ageH = (Date.now() - Date.parse(gist.updated_at)) / 3600e3;
   if (ageH > 30) throw new Error(`新光 Gist 已經 ${Math.round(ageH)} 小時沒更新（捷徑沒跑？）`);
   const html = Buffer.from(content.trim(), 'base64').toString('utf8');
-  if (!/<strong>\s*台中中港\s*<\/strong>/.test(html)) throw new Error('新光：Gist 內容不是場次頁');
-  // 目前選中的影城要是台中中港
   const active = html.match(/movie-selected active"><\/div>[\s\S]*?<strong>([^<]+)<\/strong>/)?.[1]?.trim();
-  if (active !== '台中中港') throw new Error(`新光：Gist 裡是「${active}」不是台中中港`);
+  if (!active) throw new Error('新光：Gist 內容不是場次頁');
+  if (!name.test(active)) throw new Error(`新光：${fileName} 裡是「${active}」，影城不對`);
   const out = [];
   const blocks = html.split(/<h3 class="[^"]*">/).slice(1);
   if (!blocks.length) throw new Error('新光：找不到電影');
@@ -336,8 +343,12 @@ export async function skcinemas() {
       }
     }
   }
+  // Gist 的更新時間是三個檔共用的：另外看頁面上最早的日期，早於昨天就是這一間沒有更新到
+  const first = out.map(x => x.d).sort()[0];
+  const yesterday = new Date(Date.now() + (8 - 24) * 3600e3).toISOString().slice(0, 10);
+  if (first && first < yesterday) throw new Error(`新光：${fileName} 是 ${first} 的舊資料`);
   return out;
-}
+};
 
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
@@ -348,7 +359,10 @@ export const OFFICIAL = {
   '台中老虎城威秀': { name: '威秀官網', fn: vieshow(['TT01', 'TT02']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中iFG遠雄廣場威秀影城': { name: '威秀官網', fn: vieshow(['MM']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   '台中豐原in89豪華影城': { name: 'in89官網', fn: in89, site: 'https://www.in89cinemax.com/film_list.aspx?TheaterId=15' },
-  '台中新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas, site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1003' },
+  '台中新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('skcinemas.html', /台中/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1003' },
+  '台南新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tainan.html', /台南/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1002' },
+  '台北新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('taipei.html', /獅子林|台北新光/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1004' },
+  '台北天母新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tianmu.html', /天母/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1005' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
   // 台北（含新北）、台南的威秀：代碼來自威秀官網場次頁的影城選單
   '台北信義威秀': { name: '威秀官網', fn: vieshow(['TP']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
