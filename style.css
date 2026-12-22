@@ -862,3 +862,9 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .hcell .h-top1 { display: flex; align-items: flex-start; gap: 4px; white-space: normal; overflow: visible; line-height: 1.4; }
 .h-top1 img { flex: none; height: 16px; width: auto; margin-top: -1px; }
 .h-top1 span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+
+/* 即將上映：海報跟「選電影」一樣大（一欄約 118px，寬螢幕多排幾欄） */
+.soon-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 18px 10px; margin: 4px 0 18px; }
+.soon-grid .meta { min-height: 1.45em; line-height: 1.45; }   /* 沒有片長、原文片名時也留一行，同一排的日期才會對齊 */
+.soon-grid .halls { order: 1; }   /* 特殊廳標籤排在日期下面，沒有就不佔位置 */
+.soon-grid .halls:empty { display: none; }

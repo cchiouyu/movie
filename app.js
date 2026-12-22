@@ -53,6 +53,7 @@ const LS = {
   rate: 'movie.tmdbMatch', // 台中場次的電影 → TMDB 評分（快取）
   boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
   classic: 'movie.classic',   // 歷史經典 IMDb 編號 → TMDB 中文片名、海報（快取）
+  soon: 'movie.soon',         // 台灣即將上映的清單（一天抓一次）
 };
 
 // 首頁五大區
@@ -79,6 +80,8 @@ const state = {
   minRating: 7,      // 評價區
   hotAll: false,
   hotBy: 'shows',    // 熱門區：shows 台中排片數、tmdb TMDB 熱門度
+  soonTab: null,     // 即將上映：tw 台灣即將上映、tc 台中之後才有場次
+  soonMonth: null,   // 即將上映：選中的月份 'YYYY-MM'
   detailId: null,
 };
 
@@ -112,7 +115,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.52.4';
+const APP_VERSION = '1.53.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1238,71 +1241,91 @@ function laterFilms() {
     })
     .sort((a, b) => a.d.localeCompare(b.d) || b.n - a.n);
 }
-// 台灣還沒上映的片（TMDB 即將上映，台灣地區），一天抓一次
-const SOON = { list: null, t: 0, loading: false, error: null };
+// 台灣還沒上映的片（TMDB，台灣院線上映日期）：明天起到三個月後的月底，一天抓一次，存在手機裡
+const SOON = { list: null, t: 0, loading: false, error: null, errT: 0, ...load(LS.soon, {}) };
+const s2t = x => (window.S2T || (y => y))(x);
+function soonEnd() {   // 三個月後那個月的最後一天（每個月份都是完整的）
+  const n = new Date(), d = new Date(n.getFullYear(), n.getMonth() + 4, 0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 async function loadSoon() {
-  if (SOON.loading || (SOON.list && Date.now() - SOON.t < 86400e3)) return;
+  if (SOON.loading || (SOON.list && Date.now() - SOON.t < 86400e3) || Date.now() - SOON.errT < 30e3) return;
   SOON.loading = true; SOON.error = null;
   try {
-    const pages = await Promise.all([1, 2, 3].map(page => tmdb('/movie/upcoming', { region: 'TW', page }).catch(e => page === 1 ? Promise.reject(e) : { results: [] })));
+    const t = today(), end = soonEnd();
+    // 有指定 region 時，TMDB 用（也回傳）台灣的上映日期；2|3＝院線（小規模＋正式）
+    const get = page => tmdb('/discover/movie', { region: 'TW', with_release_type: '2|3', 'release_date.gte': t, 'release_date.lte': end, sort_by: 'popularity.desc', page });
+    const p1 = await get(1);
+    const rest = await Promise.all(Array.from({ length: Math.min(p1.total_pages || 1, 12) - 1 }, (_, i) => get(i + 2).catch(() => ({ results: [] }))));
+    const old = new Map((SOON.list || []).map(m => [m.id, m]));
     const seen = new Set();
-    const list = pages.flatMap(p => p.results || []).filter(m => !seen.has(m.id) && seen.add(m.id)).map(m => swapZh({ ...m }));
-    const t2 = m => { m.title = (window.S2T || (x => x))(m.title); return m; };
-    // 還沒有中文片名的（只看會列出來的），再去找；最多等 2 秒就先顯示，晚到的再補上
-    const t = today();
-    const fix = Promise.all(list.filter(m => m.release_date > t && !zhOk(m)).map(m => ensureZh(m).then(t2)));
-    list.forEach(t2);
+    const list = [p1, ...rest].flatMap(p => p.results || [])
+      .filter(m => m.release_date > t && m.release_date <= end && !seen.has(m.id) && seen.add(m.id))
+      .map(({ id, title, original_title, original_language, poster_path, release_date, popularity }) => swapZh({ id, title, original_title, original_language, poster_path, release_date, popularity }))
+      .sort((x, y) => x.release_date.localeCompare(y.release_date) || y.popularity - x.popularity);
+    // 還沒有中文片名的：上次找過的直接用，其他的再去找（一次 6 部）；最多等 2 秒就先顯示，晚到的直接補在畫面上
+    const todo = [];
+    for (const m of list) {
+      if (!zhOk(m)) { const o = old.get(m.id); if (o && zhOk(o)) m.title = o.title; else todo.push(m); }
+      m.title = s2t(m.title);
+    }
     let late = false;
-    fix.then(() => { if (late && state.view === 'soon') render(); });
+    const worker = async () => {
+      for (let m; (m = todo.shift());) { await ensureZh(m); m.title = s2t(m.title); if (late) patchSoon(m); }
+    };
+    const fix = Promise.all(Array.from({ length: 6 }, worker));
     await Promise.race([fix, new Promise(r => setTimeout(r, 2000))]);
     late = true;
-    SOON.list = list;
-    SOON.t = Date.now();
-  } catch (e) { SOON.error = e; }
+    SOON.list = list; SOON.t = Date.now();
+    fix.then(() => { try { save(LS.soon, { list, t: SOON.t }); } catch {} });
+  } catch (e) { SOON.error = e; SOON.errT = Date.now(); }
   SOON.loading = false;
   if (state.view === 'soon') render();
+}
+const soonOrig = m => m.original_title && m.original_title !== m.title ? m.original_title : '';
+function patchSoon(m) {
+  const c = $(`#view .pcard[data-action="detail"][data-id="${m.id}"]`);
+  if (c) { $('.name', c).textContent = m.title; $('.meta', c).textContent = soonOrig(m) || ' '; }
 }
 function renderSoonView() {
   const wait = needData();
   if (wait) return wait;
   const wd = '日一二三四五六';
   const fmt = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}（${wd[x.getDay()]}）`; };
-  const later = laterFilms();
-  const rows = later.map(x => `<div class="row rate-row" data-action="open-st" data-film="${esc(x.f.id)}" data-date="${x.d}">
-      ${miniPoster(x.f.id)}
-      <div class="grow">
-        <div class="t">${esc(x.f.title)} ${ratingBadge(x.f.rating)}</div>
-        <div class="s"><b class="score">${fmt(x.d)} 起</b> · 台中 ${x.ths} 間 · 首日 ${x.firstDay} 場</div>
-        ${x.halls.length ? `<div class="tags">${x.halls.map(h => `<span class="tag special">${esc(h)}</span>`).join('')}</div>` : ''}
-      </div>
-      <span class="chev">›</span>
-    </div>`).join('');
-  let tw = '';
-  if (!getKey()) {
-    tw = '<p class="hint">設定 TMDB 金鑰後，這裡也會列出台灣還沒上映、還沒開賣的片。 <button class="linkbtn" data-action="open-settings">設定</button></p>';
+  const tab = state.soonTab || (getKey() ? 'tw' : 'tc');
+  const seg = `<div class="seg">${[['tw', '台灣即將上映'], ['tc', '台中之後才有場次']].map(([v, t]) => `<button class="${tab === v ? 'on' : ''}" data-action="soon-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
+  // 每一部：{ d 日期, html 海報卡 }
+  let items = [], body = '', hint;
+  if (tab === 'tc') {
+    items = laterFilms().map(x => ({ d: x.d, html: () => posterCard(filmSummary(x.f.id, ST.data.shows.filter(s => s.f === x.f.id && s.d === x.d)), { dateNote: `<b class="score">${fmt(x.d)}起</b> · ${x.ths} 間` }) }));
+    if (!items.length) body = '<div class="empty">目前沒有之後才開始的場次</div>';
+    hint = '來自台中各影城已公布的場次，點了看場次。';
+  } else if (!getKey()) {
+    body = '<p class="hint">設定 TMDB 金鑰後，這裡會列出台灣還沒上映、還沒開賣的片。 <button class="linkbtn" data-action="open-settings">設定</button></p>';
   } else {
     ensureRatings();
     loadSoon();
     const t = today();
     // 已經在台中場次裡的片不重複列
     const have = new Set(ST.data.films.map(f => RT.cache[f.id]?.id).filter(Boolean));
-    const list = (SOON.list || []).filter(m => m.release_date && m.release_date > t && !have.has(m.id))
-      .sort((a, b) => a.release_date.localeCompare(b.release_date) || b.popularity - a.popularity);
-    tw = SOON.list ? (list.length ? `<div class="list">${list.map(m => `<div class="row rate-row" data-action="detail" data-id="${m.id}">
-          <div class="mini">${m.poster_path ? `<img loading="lazy" src="${IMG}w92${esc(m.poster_path)}" alt="">` : `<span class="ph">${PH_ICO}</span>`}</div>
-          <div class="grow">
-            <div class="t">${esc(m.title)}</div>
-            <div class="s"><b class="score">${fmt(m.release_date)} 上映</b>${m.original_title && m.original_title !== m.title ? ` · ${esc(m.original_title)}` : ''}</div>
-          </div>
-          <span class="chev">›</span>
-        </div>`).join('')}</div>` : '<div class="empty">目前沒有其他即將上映的片</div>')
+    items = (SOON.list || []).filter(m => m.release_date > t && !have.has(m.id)).map(m => ({ d: m.release_date, html: () => `<button class="pcard" data-action="detail" data-id="${m.id}">
+        <div class="poster">${m.poster_path ? posterImg(m.poster_path) : `<div class="noimg ph">${PH_ICO}</div>`}</div>
+        <div class="name">${esc(m.title)}</div>
+        <div class="meta">${esc(soonOrig(m) || ' ')}</div>
+        <div class="meta"><b class="score">${fmt(m.release_date)}上映</b></div>
+      </button>` }));
+    if (!items.length) body = SOON.list ? '<div class="empty">目前沒有其他即將上映的片</div>'
       : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
+    hint = '日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。已經有台中場次的片不列在這一頁。';
   }
-  return `<div class="sec-h"><b>台灣即將上映</b><span>還沒有台中場次</span></div>
-    ${tw}
-    <div class="sec-h"><b>台中之後才有場次</b><span>${later.length} 部</span></div>
-    ${later.length ? `<div class="list">${rows}</div>` : '<div class="empty">目前沒有之後才開始的場次</div>'}
-    <p class="hint">上半部是 TMDB 的台灣上映日期，點了看電影介紹，日期可能會再變動；下半部來自各影城已公布的場次。</p>
+  // 月份：只列有片的月份；選的月份這一頁沒有片時，看最近的月份
+  const months = [...new Set(items.map(x => x.d.slice(0, 7)))].sort();
+  const mon = months.includes(state.soonMonth) ? state.soonMonth : months[0];
+  const list = items.filter(x => x.d.startsWith(mon));
+  const chips = months.length ? `<div class="chips">${months.map(m => `<button class="chip ${m === mon ? 'on' : ''}" data-action="soon-month" data-v="${m}">${+m.slice(5)}月 <span class="n">${items.filter(x => x.d.startsWith(m)).length}</span></button>`).join('')}</div>` : '';
+  return `${seg}${chips}
+    ${body || `<div class="pgrid soon-grid">${list.map(x => x.html()).join('')}</div>`}
+    ${hint ? `<p class="hint">${hint}</p>` : ''}
     ${CREDIT}`;
 }
 
@@ -1850,7 +1873,7 @@ function closeSettings() {
 async function saveKey(value) {
   const status = $('#key-status');
   const prev = getKey();
-  localStorage.setItem(LS.key, value.trim());
+  localStorage.setItem(LS.key, value.trim()); SOON.errT = 0;   // 換金鑰：即將上映馬上重抓
   if (!value.trim()) { status.textContent = '已清除金鑰'; render(); return; }
   status.textContent = '測試中…';
   try {
@@ -1907,7 +1930,7 @@ function setupSummary(p) {
   return p.k ? ['・TMDB 金鑰（取代目前的）'] : [];
 }
 function applySetup(p) {
-  if (p.k) localStorage.setItem(LS.key, p.k.trim());
+  if (p.k) { localStorage.setItem(LS.key, p.k.trim()); SOON.errT = 0; }
   render();
 }
 function confirmImport(p) {
@@ -2029,6 +2052,8 @@ document.addEventListener('click', e => {
   }
   else if (act === 'hall-cat') { if (state.hallCat !== a.dataset.cat) state.halls = []; state.hallCat = a.dataset.cat; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
+  else if (act === 'soon-tab') { state.soonTab = a.dataset.v; render(); window.scrollTo(0, 0); }
+  else if (act === 'soon-month') { state.soonMonth = a.dataset.v; render(); window.scrollTo(0, 0); }
   else if (act === 'rate-tab') { state.rateTab = a.dataset.v; render(); }
   else if (act === 'bo-scope') { state.boScope = a.dataset.v; render(); }
   else if (act === 'bo-info') openBoInfo(a.dataset.k);
