@@ -9,9 +9,15 @@
 import { readFile, writeFile, readdir, mkdir, unlink } from 'node:fs/promises';
 
 const DATA = new URL('../data/', import.meta.url), DIR = new URL('m/', DATA), OUT = new URL('tmdb.json', DATA);
-const KEY = (process.env.TMDB_KEY || '').trim(), FULL = process.argv.includes('full');
+// 金鑰可以是 32 碼的「API 金鑰」、eyJ 開頭的「API 讀取存取權杖」，或從 App 設定頁複製的設定碼、連結（裡面包著金鑰，也是 eyJ 開頭）
+function readKey(s) {
+  s = s.replace(/^[\s\S]*#setup=/, '').replace(/[\s"']/g, '');
+  try { const p = JSON.parse(Buffer.from(s, 'base64url').toString()); if (p.v === 1 && p.k) return [p.k.trim(), '設定碼裡的']; } catch {}
+  return [s, ''];
+}
+const [KEY, FROM] = readKey(process.env.TMDB_KEY || ''), KIND = FROM + (KEY.startsWith('eyJ') ? '讀取存取權杖' : 'API 金鑰'), FULL = process.argv.includes('full');
 if (!KEY) { console.log('::warning::還沒設定 TMDB_KEY，這次不抓電影資料'); process.exit(0); }
-if (!/^[0-9a-f]{32}$|^eyJ[\w.-]+$/.test(KEY)) { console.log('::error::TMDB_KEY 的格式不對：要貼 32 碼的「API 金鑰」，或 eyJ 開頭的「API 讀取存取權杖」'); process.exit(1); }
+if (!/^[0-9a-f]{32}$|^eyJ[\w-]+\.[\w-]+\.[\w-]{20,}$/.test(KEY)) { console.log(`::error::TMDB_KEY 不完整或格式不對（看起來像${KIND}）：要貼 32 碼的「API 金鑰」，或 eyJ 開頭、很長的「API 讀取存取權杖」，前後都不能漏字`); process.exit(1); }
 
 globalThis.window = globalThis;                 // s2t.js 是給網頁用的，結果掛在 window 上
 await import('../vendor/s2t.js');
@@ -38,7 +44,10 @@ async function tmdb(path, params = {}) {
       if (res.ok) { const j = await res.json(); failRow = 0; return j; }
     } catch { res = null; }                                               // 連不上、逾時、內容不完整
     if (res?.status === 404) return null;
-    if (res?.status === 401) throw stop = new Error('TMDB_KEY 不能用（HTTP 401），請到 GitHub 的 Secret 檢查');
+    if (res?.status === 401) {
+      const code = (await res.json().catch(() => ({}))).status_code;                      // 只寫代號，不寫 TMDB 回應的原文
+      throw stop = new Error(`TMDB_KEY 不能用（${KIND}，HTTP 401，TMDB 代號 ${code || '?'}：${{ 7: '金鑰無效', 10: '金鑰被停用', 3: '沒有權限', 14: '驗證失敗' }[code] || '不明'}），請到 GitHub 的 Secret 檢查`);
+    }
     if (i >= 3 || (res && res.status < 500 && res.status !== 429)) {
       if (++failRow >= 12) stop ||= new Error('TMDB 一直連不上，先停下來，其他的下次再抓');
       throw new Error(`${path} ${res ? `HTTP ${res.status}` : '連不上'}`);                 // 只寫路徑，不寫網址（裡面有金鑰）

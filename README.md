@@ -26,7 +26,7 @@
 
 ## 電影資料（TMDB）
 
-`.github/workflows/tmdb.yml` 在每次更新場次之後執行 `scripts/tmdb.mjs`，把海報、簡介、演員、預告片、評分、台灣上映日抓下來。需要在 repo 的 Settings → Secrets and variables → Actions 加上 `TMDB_KEY`（免費金鑰：https://www.themoviedb.org/settings/api ，個人、非商業用途），沒設定就跳過。
+`.github/workflows/tmdb.yml` 在每次更新場次之後執行 `scripts/tmdb.mjs`，把海報、簡介、演員、預告片、評分、台灣上映日抓下來。需要在 repo 的 Settings → Secrets and variables → Actions 加上 `TMDB_KEY`（免費金鑰：https://www.themoviedb.org/settings/api ，個人、非商業用途；從 App 設定頁複製的設定碼也可以），沒設定就跳過。
 
 - `data/tmdb.json`：總表。`films` 三個區域有場次的片、`box` 票房榜、`classics` 經典榜、`soon` 台灣即將上映、`m` 每部片的評分和人數
 - `data/m/<TMDB 編號>.json`：每部片的介紹，只留 App 用得到的欄位
