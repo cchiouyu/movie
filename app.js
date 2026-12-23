@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.62.3';
+const APP_VERSION = '1.63.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -194,6 +194,7 @@ async function openDetail(id, push = true) {
     toTraditional(d);
     el.innerHTML = detailHTML(d);
     el._movie = d;
+    prepShare();
   } catch (e) {
     if (state.detailId !== id) return;
     el.innerHTML = `${sheetBar('')}<div class="empty" style="margin-top:80px">${esc(errText(e))}</div>`;
@@ -306,9 +307,9 @@ async function loadImdbTable() {
   IMT.failed = !IMT.data;
   // 介紹頁還開著同一部片：只重畫評分區
   const box = $('#rate-box');
-  if (box && RBOX.d && state.detailId === RBOX.d.id) box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm);
+  if (box && RBOX.d && state.detailId === RBOX.d.id) { box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm); prepShare(); }
 }
-const RBOX = { d: null, stFilm: null };
+const RBOX = { d: null, stFilm: null, cards: [] };
 function ratingsBoxHTML(d, stFilm) {
   Object.assign(RBOX, { d, stFilm });
   let x = stFilm ? XR.data?.films?.[stFilm.id] || {} : {};
@@ -352,6 +353,7 @@ function ratingsBoxHTML(d, stFilm) {
   const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB 為即時資料。</p>`
     : src === 'imdb' ? `<p class="hint">IMDb 分數來自 IMDb 官方資料，每天更新（${fmtUpd(IMT.data.updated)}）。這部片${areaName()}目前沒有場次，所以沒有追蹤爛番茄、Metacritic、PTT，空格可以點開該網站查看。</p>`
     : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
+  RBOX.cards = cards;
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
       ? `<a class="rate-card link" data-action="ext" href="${esc(linkOf[k])}" target="_blank" rel="noopener"><div class="k">${k}</div><div class="v na">—</div><div class="s">${fresh ? '新片，1–2 天內補上' : sub}&nbsp;›</div></a>`
@@ -398,7 +400,15 @@ function detailHTML(d) {
     d.vote_average ? `<span class="score"><i class="st">★</i> ${d.vote_average.toFixed(1)}</span>` : '',
   ].filter(Boolean).join('');
 
-  return `${sheetBar('')}
+  // 分享圖卡要用的內容（評分和場次在按下去的當下再取）
+  const tDay = (twDate || d.release_date || '').slice(0, 10), tD = tDay && new Date(tDay + 'T00:00:00');
+  SC.info = {
+    id: d.id, fid: stFilm?.id || null, poster: d.poster_path || '', title: d.title, orig: d.original_title && d.original_title !== d.title ? d.original_title : '',
+    pills: [cert, runtime, d.original_language ? langName(d.original_language) : '', ...(d.genres || []).slice(0, 2).map(g => g.name)].filter(Boolean),
+    date: tD ? `${tD.getFullYear() === new Date().getFullYear() ? '' : tD.getFullYear() + '/'}${tD.getMonth() + 1}/${tD.getDate()}（${WEEK[tD.getDay()]}）${twDate ? '台灣' : ''}上映` : '',
+    director: directors.slice(0, 2).join('、'), cast: cast.slice(0, 3).map(c => c.name).join('、'), overview: d.overview || '',
+  };
+  return `${sheetBar(`<button class="round-btn" data-action="share-film" aria-label="分享">${ico('share')}</button>`)}
     <div class="backdrop" style="${d.backdrop_path ? `background-image:url('${IMG}w780${esc(d.backdrop_path)}')` : ''}"></div>
     <div class="sheet-body">
       <div class="d-head">
@@ -445,6 +455,196 @@ function detailHTML(d) {
 
       <p class="credit">電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </div>`;
+}
+
+
+/* ----- 分享圖卡：把電影介紹畫成一張圖，用系統的分享選單傳出去 ----- */
+// 對方沒有 TMDB 金鑰，傳連結打開看不到內容，所以傳圖。
+// 打開介紹頁後先在背景畫好，按分享就能馬上叫出選單（iPhone 規定要在點下去的當下叫）
+const SC = { info: null, key: '', blob: null, timer: 0, busy: false };
+const SC_PER = 8, SC_ROOM = 2000;      // 一行幾個時間；場次區最多多高（台北大片 30 間影城全列會長到看不清楚）
+const plainText = h => String(h).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/★/g, '').trim();
+// 這部片在這一區某一天還沒開演的場次：頁面上選的日期優先，沒有就找最近有場次的那天
+function shareShows(fid) {
+  const up = fid ? upcomingShows(fid) : [];
+  if (!up.length) return null;
+  const date = up.some(s => s.d === ST.date) ? ST.date : up.map(s => s.d).sort()[0];
+  const by = new Map();
+  for (const s of up) if (s.d === date) { if (!by.has(s.t)) by.set(s.t, []); by.get(s.t).push(s); }
+  // 正在看的那間影城排最前面，其他照場次多寡
+  const pick = (ST.filmId === fid && ST.th !== 'all' && ST.th) || (state.view === 'theater' && state.th);
+  const all = [...by.entries()].map(([t, list]) => ({
+    first: t === pick ? 1 : 0, name: ST.data.theaterById[t]?.name || t, n: list.length, halls: [...new Set(list.flatMap(showHalls))],
+    times: [...new Set(list.sort((a, b) => a.start - b.start).map(s => s.time + (showLang(s) === '國語' ? '國' : '')))],
+  })).sort((a, b) => b.first - a.first || b.n - a.n);
+  const ths = [];
+  let h = 0;
+  for (const t of all) { h += 80 + Math.ceil(t.times.length / SC_PER) * 48; if (h > SC_ROOM && ths.length) break; ths.push(t); }
+  return { date, ths, more: all.length - ths.length, dub: ths.some(t => t.times.some(x => x.endsWith('國'))), late: ths.some(t => t.times.some(x => x < '05:00')), upd: ST.data.updated };
+}
+function shareData() {
+  if (!SC.info) return null;
+  return { ...SC.info, area: areaName(), rates: (RBOX.cards || []).filter(c => c[2] !== 'na').map(([k, v]) => [k, plainText(v)]), st: shareShows(SC.info.fid) };
+}
+const loadImg = (src, cors) => new Promise(r => {
+  const i = new Image();
+  const t = setTimeout(() => r(null), 8000);
+  if (cors) i.crossOrigin = 'anonymous';
+  i.onload = () => { clearTimeout(t); r(i); };
+  i.onerror = () => { clearTimeout(t); r(null); };
+  i.src = src;
+});
+async function drawShareCard(x) {
+  const W = 1080, P = 52, IW = W - P * 2;
+  const font = (w, s) => `${w} ${s}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif`;
+  // w500 只有這裡用：TMDB 只對帶 crossorigin 的請求給授權，跟頁面上的海報用同一個網址會讀到快取裡沒授權的那份，圖就畫不出來
+  const [poster, logo] = await Promise.all([x.poster ? loadImg(`${IMG}w500${x.poster}`, true) : null, loadImg('icon-192.png')]);
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  let g = cv.getContext('2d');
+  // 斷行：中文一個字一個字、英文一個詞一個詞，標點不放在行首；超過 max 行就收尾加「…」
+  const wrap = (s, w, max, names) => {
+    const tk = String(s).replace(/\s+/g, ' ').match(names ? /[^、]+、?/g : /[A-Za-z0-9\u00C0-\u024F'’.,\-]+ ?|./gu) || [];
+    const lines = ['']; let i = 0;
+    for (; i < tk.length; i++) {
+      const cur = lines[lines.length - 1];
+      if (!cur || g.measureText(cur + tk[i].trimEnd()).width <= w || /^[，。、！？；：」』）》〉…,.!?;:)]/.test(tk[i]) && g.measureText(cur).width <= w) lines[lines.length - 1] = cur + tk[i];
+      else if (lines.length < max) lines.push(tk[i].trimStart());
+      else break;
+    }
+    if (i < tk.length) { let l = lines[lines.length - 1].trimEnd(); while (l && g.measureText(l + '…').width > w) l = l.slice(0, -1); lines[lines.length - 1] = l + '…'; }
+    return lines.map(l => { while (l.length > 1 && g.measureText(l).width > w + 34) l = l.slice(0, -1); return l.trimEnd(); });
+  };
+  const box = (a, b, w, h, r) => { g.beginPath(); g.moveTo(a + r, b); g.arcTo(a + w, b, a + w, b + h, r); g.arcTo(a + w, b + h, a, b + h, r); g.arcTo(a, b + h, a, b, r); g.arcTo(a, b, a + w, b, r); g.closePath(); };
+  const shadow = (c, blur, y) => { g.shadowColor = c; g.shadowBlur = blur; g.shadowOffsetY = y; };
+  const panel = (y, h) => { shadow('rgba(20,20,30,.07)', 18, 4); g.fillStyle = '#fff'; box(P, y, IW, h, 38); g.fill(); shadow('transparent', 0, 0); };
+  // 畫兩次：第一次只量高度，第二次才真的畫
+  const paint = () => {
+    const text = (s, a, b, f, c) => { g.font = f; g.fillStyle = c; g.fillText(s, a, b); };
+    g.textBaseline = 'alphabetic';
+    // 海報
+    const pw = 392, ph = 572, tx = P + pw + 40, tw = W - P - tx;
+    shadow('rgba(20,20,30,.24)', 46, 18); g.fillStyle = '#e4e4e7'; box(P, P, pw, ph, 38); g.fill(); shadow('transparent', 0, 0);
+    if (poster) {
+      const k = Math.max(pw / poster.width, ph / poster.height), sw = pw / k, sh = ph / k;
+      g.save(); box(P, P, pw, ph, 38); g.clip(); g.drawImage(poster, (poster.width - sw) / 2, (poster.height - sh) / 2, sw, sh, P, P, pw, ph); g.restore();
+    } else { g.textAlign = 'center'; text('無海報', P + pw / 2, P + ph / 2, font(600, 32), '#a0a0a6'); g.textAlign = 'left'; }
+    // 片名、原名
+    let y = P + 8, fs = 66;
+    g.font = font(700, fs);
+    let t = wrap(x.title, tw, 9);
+    if (t.length > 2) { fs = 50; g.font = font(700, fs); t = wrap(x.title, tw, 4); }
+    for (const l of t) { y += fs * 1.2; text(l, tx, y - fs * .18, font(700, fs), '#111'); }
+    if (x.orig) { g.font = font(400, 32); for (const l of wrap(x.orig, tw, 2)) { y += 42; text(l, tx, y - 2, font(400, 32), '#77777c'); } }
+    y += 24;
+    // 分級、片長、語言、類型
+    g.font = font(600, 29);
+    let a = tx;
+    for (const p of x.pills) {
+      const w = g.measureText(p).width + 38;
+      if (a > tx && a + w > W - P) { a = tx; y += 64; }
+      g.fillStyle = '#e4e4e7'; box(a, y, w, 52, 16); g.fill(); text(p, a + 19, y + 37, font(600, 29), '#1c1c1e'); a += w + 13;
+    }
+    if (x.pills.length) y += 76;
+    if (x.date) { y += 34; text(x.date, tx, y, font(700, 34), '#111'); y += 14; }
+    for (const [k, v, max] of [['導演', x.director, 1], ['主演', x.cast, 2]]) if (v) {
+      g.font = font(400, 29);
+      wrap(v, tw - 84, max, v.split('、').every(n => g.measureText(n + '、').width <= tw - 84)).forEach((l, i) => { y += 42; if (!i) text(k, tx, y, font(400, 29), '#88888d'); text(l, tx + 84, y, font(400, 29), '#3c3c40'); });
+    }
+    y = Math.max(P + ph, y) + 40;
+    // 評分：有分數的才列
+    if (x.rates.length) {
+      const n = x.rates.length, gap = 16, w = (IW - gap * (n - 1)) / n;
+      x.rates.forEach(([k, v], i) => {
+        const l = P + i * (w + gap);
+        shadow('rgba(20,20,30,.07)', 18, 4); g.fillStyle = '#fff'; box(l, y, w, 140, 34); g.fill(); shadow('transparent', 0, 0);
+        text(k, l + 24, y + 47, font(400, 26), '#77777c'); text(v, l + 24, y + 108, font(700, 50), '#111');
+      });
+      y += 140 + 22;
+    }
+    // 劇情簡介
+    if (x.overview) {
+      g.font = font(400, 31);
+      const ls = wrap(x.overview, IW - 72, 5), h = 88 + ls.length * 51 + 20;
+      panel(y, h); text('劇情簡介', P + 36, y + 60, font(700, 31), '#111');
+      ls.forEach((l, i) => text(l, P + 36, y + 113 + i * 51, font(400, 31), '#1c1c1e'));
+      y += h + 22;
+    }
+    // 當天場次
+    if (x.st) {
+      const [, m, d] = x.st.date.split('-'), wd = WEEK[new Date(x.st.date + 'T00:00:00').getDay()];
+      g.font = font(500, 33);
+      const step = 107, per = SC_PER;
+      const rows = x.st.ths.map(th => ({ th, ls: Array.from({ length: Math.ceil(th.times.length / per) }, (_, i) => th.times.slice(i * per, i * per + per)) }));
+      const foot = [[x.st.more > 0 ? `還有 ${x.st.more} 間影城有場次` : '', x.st.late ? '00:00 以後的是隔天凌晨' : ''].filter(Boolean).join('　'), x.st.dub ? '時間後面有「國」的是國語版' : ''].filter(Boolean);
+      const h = 96 + rows.reduce((s, r) => s + 58 + r.ls.length * 48 + 22, 0) + (foot.length ? 8 + foot.length * 40 : 0) + 8;
+      panel(y, h);
+      text(`${x.area}場次　${+m}/${+d}（${wd}）`, P + 36, y + 62, font(700, 35), '#111');
+      if (x.st.upd) { g.textAlign = 'right'; const u = new Date(x.st.upd); text(`${u.getMonth() + 1}/${u.getDate()} ${hhmm(+u)} 更新`, W - P - 36, y + 60, font(400, 25), '#9a9a9f'); g.textAlign = 'left'; }
+      let b = y + 96;
+      rows.forEach(({ th, ls }, i) => {
+        g.fillStyle = '#ececee'; g.fillRect(P + 36, b - 6, IW - 72, 2);
+        g.font = font(600, 30);
+        const nm = wrap(th.name, 540, 1)[0], nw = g.measureText(nm).width;
+        text(nm, P + 36, b + 42, font(600, 30), '#111');
+        if (th.halls.length) { g.font = font(400, 25); text(wrap(th.halls.join('・'), IW - 72 - nw - 24, 1)[0], P + 36 + nw + 24, b + 41, font(400, 25), '#8a6a1c'); }
+        b += 58;
+        for (const l of ls) { l.forEach((s, j) => { const z = s.endsWith('國'), v = z ? s.slice(0, -1) : s; text(v, P + 36 + j * step, b + 34, font(500, 33), '#2c2c2f'); if (z) { const q = g.measureText(v).width; text('國', P + 38 + j * step + q, b + 34, font(500, 18), '#77777c'); } }); b += 48; }
+        b += 22;
+      });
+      foot.forEach((l, i) => text(l, P + 36, b + 28 + i * 40, font(400, 26), '#77777c'));
+      y += h + 22;
+    }
+    // 頁尾
+    y += 12;
+    if (logo) { g.save(); box(P, y, 48, 48, 12); g.clip(); g.drawImage(logo, P, y, 48, 48); g.restore(); }
+    text('電影查詢', P + 62, y + 34, font(500, 26), '#77777c');
+    g.textAlign = 'right';
+    text(x.st ? '電影資料來自 TMDB，場次以各影城官網為準' : '電影資料來自 TMDB', W - P, y + 34, font(400, 24), '#9a9a9f');
+    g.textAlign = 'left';
+    return Math.ceil(y + 48 + 40);
+  };
+  cv.height = 10;
+  const h = paint();
+  cv.height = h;                      // 改高度會清空畫布
+  g = cv.getContext('2d');
+  g.fillStyle = '#f3f3f2'; g.fillRect(0, 0, W, h);
+  paint();
+  return new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
+}
+async function buildShare() {
+  const x = shareData();
+  if (!x) return null;
+  const key = JSON.stringify(x);
+  if (SC.key === key && SC.blob) return SC.blob;
+  const blob = await drawShareCard(x);
+  SC.key = key; SC.blob = blob;
+  return blob;
+}
+function prepShare() {
+  clearTimeout(SC.timer);
+  if (navigator.canShare) SC.timer = setTimeout(() => { if (state.detailId != null && SC.info?.id === state.detailId) buildShare().catch(() => {}); }, 900);
+}
+async function shareFilm() {
+  if (SC.busy || !SC.info) return;
+  SC.busy = true;
+  clearTimeout(SC.timer);
+  try {
+    const blob = await buildShare();
+    if (!blob) throw new Error('no image');
+    const file = new File([blob], `${SC.info.title.replace(/[\\/:*?"<>|]/g, ' ')}.jpg`, { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else {                            // 電腦瀏覽器沒有分享選單：直接下載
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
+      toast('已下載圖卡');
+    }
+  } catch (e) {
+    if (e.name === 'NotAllowedError') toast('圖卡做好了，再點一次分享');
+    else if (e.name !== 'AbortError') toast('圖卡做不出來，請再試一次');
+  }
+  SC.busy = false;
 }
 
 
@@ -1707,7 +1907,7 @@ async function loadExtraRatings() {
   if (state.view === 'rating') render();
   // 介紹頁開著（評分還顯示「載入中」）：只重畫評分區
   const box = $('#rate-box');
-  if (box && RBOX.d && state.detailId === RBOX.d.id) box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm);
+  if (box && RBOX.d && state.detailId === RBOX.d.id) { box.innerHTML = ratingsBoxHTML(RBOX.d, RBOX.stFilm); prepShare(); }
 }
 // 全國票房（scripts/boxoffice.mjs 每天檢查官方開放資料，存成 data/boxoffice.json）
 const BO = { data: null, loading: false, at: 0 };
@@ -2317,6 +2517,7 @@ document.addEventListener('click', e => {
   else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
   else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
+  else if (act === 'share-film') shareFilm();
   else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
   else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
