@@ -53,6 +53,7 @@ const LS = {
   rate: 'movie.tmdbMatch', // 這一區場次的電影 → TMDB 評分（快取）
   boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
   classic: 'movie.classic',   // 歷史經典 IMDb 編號 → TMDB 中文片名、海報（快取）
+  share: 'movie.share',       // 分享圖卡上次選的影城
   soon: 'movie.soon',         // 台灣即將上映的清單（一天抓一次）
   area: 'movie.area',         // 選擇的區域（taipei／taichung／tainan）
 };
@@ -128,7 +129,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.63.0';
+const APP_VERSION = '1.63.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -461,26 +462,51 @@ function detailHTML(d) {
 /* ----- 分享圖卡：把電影介紹畫成一張圖，用系統的分享選單傳出去 ----- */
 // 對方沒有 TMDB 金鑰，傳連結打開看不到內容，所以傳圖。
 // 打開介紹頁後先在背景畫好，按分享就能馬上叫出選單（iPhone 規定要在點下去的當下叫）
-const SC = { info: null, key: '', blob: null, timer: 0, busy: false };
-const SC_PER = 8, SC_ROOM = 2000;      // 一行幾個時間；場次區最多多高（台北大片 30 間影城全列會長到看不清楚）
+// 這部片在這一區有場次時，先選要放哪幾間影城、哪種廳（全放會長到看不清楚）；選過的會記住，下次直接打勾
+const SC = { info: null, key: '', blob: null, timer: 0, busy: false, sel: {}, selKey: '', saved: load(LS.share, {}), img: new Map() };
+const SC_PER = 8, SC_ROOM = 9000;      // 一行幾個時間；場次區最多多高（手機的畫布有大小限制）
+const PLAIN_HALL = '一般廳';
 const plainText = h => String(h).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/★/g, '').trim();
-// 這部片在這一區某一天還沒開演的場次：頁面上選的日期優先，沒有就找最近有場次的那天
-function shareShows(fid) {
+// 這部片在這一區某一天還沒開演的場次，照影城、廳別分好：頁面上選的日期優先，沒有就找最近有場次的那天
+function shareAll(fid) {
   const up = fid ? upcomingShows(fid) : [];
   if (!up.length) return null;
   const date = up.some(s => s.d === ST.date) ? ST.date : up.map(s => s.d).sort()[0];
   const by = new Map();
   for (const s of up) if (s.d === date) { if (!by.has(s.t)) by.set(s.t, []); by.get(s.t).push(s); }
-  // 正在看的那間影城排最前面，其他照場次多寡
-  const pick = (ST.filmId === fid && ST.th !== 'all' && ST.th) || (state.view === 'theater' && state.th);
-  const all = [...by.entries()].map(([t, list]) => ({
-    first: t === pick ? 1 : 0, name: ST.data.theaterById[t]?.name || t, n: list.length, halls: [...new Set(list.flatMap(showHalls))],
-    times: [...new Set(list.sort((a, b) => a.start - b.start).map(s => s.time + (showLang(s) === '國語' ? '國' : '')))],
-  })).sort((a, b) => b.first - a.first || b.n - a.n);
-  const ths = [];
+  const pick = sharePick(fid), saved = SC.saved[AREA] || {};
+  const ths = [...by.entries()].map(([t, list]) => {
+    list.sort((a, b) => a.start - b.start);
+    const g = new Map();
+    for (const s of list) { const k = showHalls(s).join('・') || PLAIN_HALL; if (!g.has(k)) g.set(k, []); g.get(k).push(s.time + (showLang(s) === '國語' ? '國' : '')); }
+    const halls = [...g.entries()].map(([k, times]) => ({ k, times: [...new Set(times)] })).sort((a, b) => (b.k === PLAIN_HALL) - (a.k === PLAIN_HALL));
+    return { id: t, name: ST.data.theaterById[t]?.name || t, n: list.length, from: list[0].time, to: list[list.length - 1].time, halls, top: t === pick ? 2 : saved[t] ? 1 : 0 };
+  }).sort((a, b) => b.top - a.top || b.n - a.n);
+  return { date, ths, upd: ST.data.updated };
+}
+// 正在看的那間影城（時刻表的篩選，或從「選影城」點進來）
+const sharePick = fid => (ST.filmId === fid && ST.th !== 'all' && ST.th) || (state.view === 'theater' && state.th) || null;
+// 一開始打勾的：正在看的那間；沒有的話用上次選的（'*'＝整間都選）
+function shareInit(all) {
+  const key = [AREA, SC.info.fid, all.date].join('|');
+  if (SC.selKey === key) return;
+  SC.selKey = key; SC.sel = {};
+  const pick = sharePick(SC.info.fid), saved = pick && all.ths.some(t => t.id === pick) ? { [pick]: '*' } : SC.saved[AREA] || {};
+  for (const t of all.ths) {
+    const v = saved[t.id], ks = t.halls.map(h => h.k).filter(k => v === '*' || v?.includes(k));
+    if (v && ks.length) SC.sel[t.id] = ks;
+  }
+}
+// 圖卡要放的場次：只留打勾的
+function shareShows(fid) {
+  const all = shareAll(fid);
+  if (!all) return null;
+  const pickd = all.ths.filter(t => SC.sel[t.id]).map(t => ({ name: t.name, halls: t.halls.filter(h => SC.sel[t.id].includes(h.k)) })).filter(t => t.halls.length);
+  if (!pickd.length) return null;
+  const ths = [], any = f => ths.some(t => t.halls.some(h => h.times.some(f)));
   let h = 0;
-  for (const t of all) { h += 80 + Math.ceil(t.times.length / SC_PER) * 48; if (h > SC_ROOM && ths.length) break; ths.push(t); }
-  return { date, ths, more: all.length - ths.length, dub: ths.some(t => t.times.some(x => x.endsWith('國'))), late: ths.some(t => t.times.some(x => x < '05:00')), upd: ST.data.updated };
+  for (const t of pickd) { h += 90 + t.halls.reduce((n, x) => n + Math.ceil(x.times.length / 5) * 48 + 8, 0); if (h > SC_ROOM && ths.length) break; ths.push(t); }
+  return { date: all.date, ths, more: pickd.length - ths.length, dub: any(x => x.endsWith('國')), late: any(x => x < '05:00'), upd: all.upd };
 }
 function shareData() {
   if (!SC.info) return null;
@@ -494,11 +520,20 @@ const loadImg = (src, cors) => new Promise(r => {
   i.onerror = () => { clearTimeout(t); r(null); };
   i.src = src;
 });
+// 海報、App 圖示：選場次的時候先抓好，按分享才不用等；抓失敗的下次再試
+function shareImgs(p) {
+  const get = (src, cors) => {
+    if (!SC.img.has(src)) SC.img.set(src, loadImg(src, cors).then(i => { if (!i) SC.img.delete(src); return i; }));
+    return SC.img.get(src);
+  };
+  if (SC.img.size > 6) SC.img.clear();
+  return Promise.all([p ? get(`${IMG}w500${p}`, true) : null, get('icon-192.png')]);
+}
 async function drawShareCard(x) {
   const W = 1080, P = 52, IW = W - P * 2;
   const font = (w, s) => `${w} ${s}px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", sans-serif`;
   // w500 只有這裡用：TMDB 只對帶 crossorigin 的請求給授權，跟頁面上的海報用同一個網址會讀到快取裡沒授權的那份，圖就畫不出來
-  const [poster, logo] = await Promise.all([x.poster ? loadImg(`${IMG}w500${x.poster}`, true) : null, loadImg('icon-192.png')]);
+  const [poster, logo] = await shareImgs(x.poster);
   const cv = document.createElement('canvas');
   cv.width = W;
   let g = cv.getContext('2d');
@@ -574,24 +609,39 @@ async function drawShareCard(x) {
     if (x.st) {
       const [, m, d] = x.st.date.split('-'), wd = WEEK[new Date(x.st.date + 'T00:00:00').getDay()];
       g.font = font(500, 33);
-      const step = 107, per = SC_PER;
-      const rows = x.st.ths.map(th => ({ th, ls: Array.from({ length: Math.ceil(th.times.length / per) }, (_, i) => th.times.slice(i * per, i * per + per)) }));
+      const step = 107;
+      // 每間影城：片名下面一種廳一組，左邊廳別、右邊時間；只有一般廳就不寫廳別
+      const rows = x.st.ths.map(th => {
+        const lab = th.halls.length > 1 || th.halls[0].k !== PLAIN_HALL;
+        g.font = font(600, 26);
+        const off = lab ? Math.min(4, Math.ceil((Math.max(...th.halls.map(h => g.measureText(h.k).width)) + 22) / step)) : 0, per = SC_PER - off;
+        const gs = th.halls.map(h => ({ k: lab ? wrap(h.k, off * step - 16, 1)[0] : '', ls: Array.from({ length: Math.ceil(h.times.length / per) }, (_, i) => h.times.slice(i * per, i * per + per)) }));
+        return { th, off, gs, h: 58 + gs.reduce((n, q) => n + q.ls.length * 48 + 8, 0) + 16 };
+      });
       const foot = [[x.st.more > 0 ? `還有 ${x.st.more} 間影城有場次` : '', x.st.late ? '00:00 以後的是隔天凌晨' : ''].filter(Boolean).join('　'), x.st.dub ? '時間後面有「國」的是國語版' : ''].filter(Boolean);
-      const h = 96 + rows.reduce((s, r) => s + 58 + r.ls.length * 48 + 22, 0) + (foot.length ? 8 + foot.length * 40 : 0) + 8;
+      const h = 96 + rows.reduce((s, r) => s + r.h, 0) + (foot.length ? 8 + foot.length * 40 : 0) + 8;
       panel(y, h);
       text(`${x.area}場次　${+m}/${+d}（${wd}）`, P + 36, y + 62, font(700, 35), '#111');
       if (x.st.upd) { g.textAlign = 'right'; const u = new Date(x.st.upd); text(`${u.getMonth() + 1}/${u.getDate()} ${hhmm(+u)} 更新`, W - P - 36, y + 60, font(400, 25), '#9a9a9f'); g.textAlign = 'left'; }
       let b = y + 96;
-      rows.forEach(({ th, ls }, i) => {
+      for (const { th, off, gs, h: rh } of rows) {
         g.fillStyle = '#ececee'; g.fillRect(P + 36, b - 6, IW - 72, 2);
-        g.font = font(600, 30);
-        const nm = wrap(th.name, 540, 1)[0], nw = g.measureText(nm).width;
-        text(nm, P + 36, b + 42, font(600, 30), '#111');
-        if (th.halls.length) { g.font = font(400, 25); text(wrap(th.halls.join('・'), IW - 72 - nw - 24, 1)[0], P + 36 + nw + 24, b + 41, font(400, 25), '#8a6a1c'); }
-        b += 58;
-        for (const l of ls) { l.forEach((s, j) => { const z = s.endsWith('國'), v = z ? s.slice(0, -1) : s; text(v, P + 36 + j * step, b + 34, font(500, 33), '#2c2c2f'); if (z) { const q = g.measureText(v).width; text('國', P + 38 + j * step + q, b + 34, font(500, 18), '#77777c'); } }); b += 48; }
-        b += 22;
-      });
+        text(th.name, P + 36, b + 42, font(600, 31), '#111');
+        let c = b + 58;
+        for (const { k, ls } of gs) {
+          if (k) text(k, P + 36, c + 33, font(600, 26), k === PLAIN_HALL ? '#77777c' : '#8a6a1c');
+          for (const l of ls) {
+            l.forEach((s, j) => {
+              const z = s.endsWith('國'), v = z ? s.slice(0, -1) : s, X = P + 36 + (off + j) * step;
+              text(v, X, c + 34, font(500, 33), '#2c2c2f');
+              if (z) { const q = g.measureText(v).width; text('國', X + 2 + q, c + 34, font(500, 18), '#77777c'); }
+            });
+            c += 48;
+          }
+          c += 8;
+        }
+        b += rh;
+      }
       foot.forEach((l, i) => text(l, P + 36, b + 28 + i * 40, font(400, 26), '#77777c'));
       y += h + 22;
     }
@@ -623,16 +673,87 @@ async function buildShare() {
 }
 function prepShare() {
   clearTimeout(SC.timer);
-  if (navigator.canShare) SC.timer = setTimeout(() => { if (state.detailId != null && SC.info?.id === state.detailId) buildShare().catch(() => {}); }, 900);
+  // 沒有場次可選的片按了就直接分享，要先畫好；有場次的等選好再畫
+  if (navigator.canShare) SC.timer = setTimeout(() => { if (state.detailId != null && SC.info?.id === state.detailId && (shareOpen() || !shareAll(SC.info.fid))) buildShare().catch(() => {}); }, shareOpen() ? 250 : 900);
+}
+/* 選要放的場次：從下面滑出來的選單 */
+const shareOpen = () => $('#share-sheet').classList.contains('show');
+let shareTimer = null;
+function renderShareSheet() {
+  const all = shareAll(SC.info?.fid);
+  if (!all) return;
+  shareInit(all);
+  const el = $('#share-sheet'), on = all.ths.filter(t => SC.sel[t.id]);
+  const n = on.reduce((c, t) => c + t.halls.filter(h => SC.sel[t.id].includes(h.k)).reduce((a, h) => a + h.times.length, 0), 0);
+  const ck = '<span class="sh-ck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>';
+  const html = `<div class="area-mask" data-action="share-close"></div>
+    <div class="area-panel" role="dialog" aria-modal="true" aria-label="選擇要分享的場次">
+      <span class="area-grab" aria-hidden="true"></span>
+      <h2>要放哪些場次<small>${areaName()} ${dateLabel(all.date)}</small></h2>
+      <div class="sh-list">${all.ths.map(t => { const s = SC.sel[t.id] || [];
+        return `<div class="sh-row ${s.length ? 'on' : ''}">
+          <button class="sh-th" data-action="share-th" data-th="${esc(t.id)}" aria-pressed="${!!s.length}">${ck}<span class="grow"><b>${esc(t.name)}</b><small>${t.n} 場・${t.from === t.to ? t.from : `${t.from}–${t.to}`}${t.halls.length === 1 && t.halls[0].k !== PLAIN_HALL ? `・${esc(t.halls[0].k)}` : ''}</small></span></button>
+          ${t.halls.length > 1 ? `<div class="sh-halls">${t.halls.map(h => `<button class="chip ${s.includes(h.k) ? 'on' : ''}" data-action="share-hall" data-th="${esc(t.id)}" data-hall="${esc(h.k)}" aria-pressed="${s.includes(h.k)}">${esc(h.k)} <span class="n">${h.times.length}</span></button>`).join('')}</div>` : ''}
+        </div>`; }).join('')}</div>
+      <button class="btn sh-go" data-action="share-go">${ico('share')} ${on.length ? `分享 ${on.length} 間影城・${n} 場` : '分享，不放場次'}</button>
+    </div>`;
+  if ($('.area-panel', el)) patchHTML(el, html); else el.innerHTML = html;
+}
+function openShare() {
+  const el = $('#share-sheet');
+  if (shareOpen() || !SC.info) return;
+  navPush({ ...navCur(), share: 1 });
+  clearTimeout(shareTimer);
+  el.hidden = false; el.innerHTML = '';
+  renderShareSheet();
+  el.offsetHeight;
+  el.classList.add('show');
+  shareImgs(SC.info.poster);
+  prepShare();
+}
+function closeShare() {
+  const el = $('#share-sheet');
+  if (!shareOpen()) return;
+  el.classList.remove('show', 'drag');
+  $('.area-panel', el).style.transform = $('.area-mask', el).style.opacity = '';
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 320);
+}
+function backShare() {
+  if (!shareOpen()) return;
+  const pushed = navCur().share;
+  closeShare();
+  if (pushed) history.back();
+}
+// 點影城＝整間選或不選；點廳別＝只切換那一種廳
+function shareToggle(t, hall) {
+  const th = shareAll(SC.info?.fid)?.ths.find(x => x.id === t);
+  if (!th) return;
+  const cur = SC.sel[t] || [];
+  const next = hall ? (cur.includes(hall) ? cur.filter(k => k !== hall) : [...cur, hall]) : cur.length ? [] : th.halls.map(h => h.k);
+  if (next.length) SC.sel[t] = next; else delete SC.sel[t];
+  renderShareSheet();
+  prepShare();
+}
+// 記住這一區選了哪些：這部片沒有場次的影城、沒有那種廳的，維持原樣，不會因為分享別部片就被忘掉
+function shareRemember() {
+  const all = shareAll(SC.info.fid);
+  if (!all) return;
+  const m = { ...(SC.saved[AREA] || {}) };
+  for (const t of all.ths) { const s = SC.sel[t.id], o = m[t.id]; if (!s) { if (o === '*' || t.halls.some(h => o?.includes(h.k))) delete m[t.id]; } else m[t.id] = s.length === t.halls.length ? '*' : s; }
+  SC.saved = { ...SC.saved, [AREA]: m };
+  save(LS.share, SC.saved);
 }
 async function shareFilm() {
   if (SC.busy || !SC.info) return;
+  if (!shareOpen() && shareAll(SC.info.fid)) return openShare();
   SC.busy = true;
   clearTimeout(SC.timer);
   try {
     const blob = await buildShare();
     if (!blob) throw new Error('no image');
     const file = new File([blob], `${SC.info.title.replace(/[\\/:*?"<>|]/g, ' ')}.jpg`, { type: 'image/jpeg' });
+    if (shareOpen()) shareRemember();
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
     else {                            // 電腦瀏覽器沒有分享選單：直接下載
       const a = document.createElement('a');
@@ -640,6 +761,7 @@ async function shareFilm() {
       setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
       toast('已下載圖卡');
     }
+    backShare();
   } catch (e) {
     if (e.name === 'NotAllowedError') toast('圖卡做好了，再點一次分享');
     else if (e.name !== 'AbortError') toast('圖卡做不出來，請再試一次');
@@ -835,16 +957,15 @@ async function pickArea(a) {
   backArea();
 }
 // 按住選單往下拖就收起來：拖超過 70px 或快速往下甩就關，不夠就彈回去
-{
-  const el = $('#area-sheet');
+function dragToClose(el, isOpen, back) {
   let d = null, moved = false;
   el.addEventListener('pointerdown', e => {
     moved = false;
-    if (e.button > 0 || !e.isPrimary || !areaOpen()) return;
+    if (e.button > 0 || !e.isPrimary || !isOpen() || e.target.closest('.sh-list')) return;   // 影城清單自己要能捲
     d = { id: e.pointerId, y: e.clientY, dy: 0, h: $('.area-panel', el).offsetHeight, v: 0, py: e.clientY, pt: e.timeStamp };
   });
   window.addEventListener('pointermove', e => {
-    if (!d || e.pointerId !== d.id || !areaOpen()) return;
+    if (!d || e.pointerId !== d.id || !isOpen()) return;
     const dy = e.clientY - d.y;
     if (!moved && Math.abs(dy) < 6) return;
     if (!moved) { moved = true; d.y += Math.sign(dy) * 6; el.classList.add('drag'); }
@@ -857,9 +978,9 @@ async function pickArea(a) {
   const end = e => {
     if (!d || e.pointerId !== d.id) return;
     const { dy, h, v, pt } = d; d = null;
-    if (!moved || !areaOpen()) return;
+    if (!moved || !isOpen()) return;
     const flick = e.type === 'pointerup' && e.timeStamp - pt < 100 && v > .3;
-    if (dy > Math.min(70, h / 4) || (flick && dy > 12)) return backArea();
+    if (dy > Math.min(70, h / 4) || (flick && dy > 12)) return back();
     el.classList.remove('drag');
     $('.area-panel', el).style.transform = $('.area-mask', el).style.opacity = '';
   };
@@ -869,6 +990,8 @@ async function pickArea(a) {
   // 拖完放開的那一下不算點到卡片
   el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
+dragToClose($('#area-sheet'), areaOpen, backArea);
+dragToClose($('#share-sheet'), () => shareOpen(), backShare);
 
 // 只把有變的文字、屬性換掉，圖片和沒變的元素留著（整塊重畫，圖片會閃一下）
 function patchNode(a, b) {
@@ -2517,7 +2640,10 @@ document.addEventListener('click', e => {
   else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
   else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
-  else if (act === 'share-film') shareFilm();
+  else if (act === 'share-film' || act === 'share-go') shareFilm();
+  else if (act === 'share-th') shareToggle(a.dataset.th);
+  else if (act === 'share-hall') shareToggle(a.dataset.th, a.dataset.hall);
+  else if (act === 'share-close') backShare();
   else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
   else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
@@ -2717,6 +2843,7 @@ window.addEventListener('popstate', ev => {
 });
 function applyNav(st) {
   if (!st.area) closeArea();
+  if (!st.share) closeShare();
   if (!st.settings) closeSettings();
   if (!st.st && !$('#st-sheet').hidden) closeShowtimes();
   if (st.detail) { if (state.detailId !== st.detail || $('#detail').hidden) openDetail(st.detail, false); }
@@ -2777,7 +2904,7 @@ async function checkNewVersion() {
     if (!version || !newerThan(version, APP_VERSION)) return;
     if (sessionStorage.getItem('movie.reloadedFor') === version) return;   // 這個版本已經重載過一次
     // 正在看某一頁時不打斷，回首頁或下次打開再更新
-    if (state.view !== 'home' || !$('#st-sheet').hidden || !$('#detail').hidden || !$('#settings').hidden || !$('#area-sheet').hidden) return;
+    if (state.view !== 'home' || !$('#st-sheet').hidden || !$('#detail').hidden || !$('#settings').hidden || !$('#area-sheet').hidden || !$('#share-sheet').hidden) return;
     sessionStorage.setItem('movie.reloadedFor', version);
     location.replace(location.pathname + '?v=' + encodeURIComponent(version));
   } catch {}

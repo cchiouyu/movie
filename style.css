@@ -874,15 +874,15 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .area-btn.pressed, .logo.pressed { transform: none; }   /* 標題和圖示按下去只變暗，不縮小，位置不動 */
 .area-btn svg { width: 19px; height: 19px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 /* 上面留 12px 不蓋到：iOS 取狀態列顏色時，最上緣若是全螢幕的選單，會沿用舊顏色，等選單收掉才更新 */
-#area-sheet { position: fixed; inset: 12px 0 0; z-index: 900; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
-#area-sheet:not(.show) { pointer-events: none; }
+#area-sheet, #share-sheet { position: fixed; inset: 12px 0 0; z-index: 900; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#area-sheet:not(.show), #share-sheet:not(.show) { pointer-events: none; }
 /* 上緣是透明的，往下才變暗：iOS 狀態列的底色是照畫面上緣取的，上緣一變暗它會慢半拍才跟上，看起來像閃一下 */
 .area-mask { position: absolute; inset: 0; background: linear-gradient(rgba(12,12,13,0) 0, rgba(12,12,13,.34) 60%); opacity: 0; transition: opacity .28s ease; }
-#area-sheet.show .area-mask { opacity: 1; }
+#area-sheet.show .area-mask, #share-sheet.show .area-mask { opacity: 1; }
 .area-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: #f3f3f2; color: #0c0c0d;
   border-radius: 30px 30px 0 0; padding: 10px 14px calc(16px + max(env(safe-area-inset-bottom), 14px)); transform: translateY(100%); transition: transform .3s cubic-bezier(.25,.8,.3,1); }
-#area-sheet.show .area-panel { transform: none; }
-#area-sheet.drag .area-panel, #area-sheet.drag .area-mask { transition: none; }
+#area-sheet.show .area-panel, #share-sheet.show .area-panel { transform: none; }
+#area-sheet.drag .area-panel, #area-sheet.drag .area-mask, #share-sheet.drag .area-panel, #share-sheet.drag .area-mask { transition: none; }
 .area-grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: #d3d3d6; margin: 0 auto 16px; }
 .area-panel h2 { font-size: 20px; font-weight: 700; margin: 0 6px 14px; }
 .area-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
@@ -896,6 +896,24 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .area-ck { position: absolute; right: 13px; top: 13px; width: 21px; height: 21px; border-radius: 50%; background: #0c0c0d; display: none; place-items: center; }
 .area-card.on .area-ck { display: grid; }
 .area-ck svg { width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+/* ----- 分享圖卡：選要放的場次 ----- */
+#share-sheet { bottom: calc(0px - var(--vgap, 0px)); z-index: 895; }
+#share-sheet .area-panel { display: flex; flex-direction: column; max-height: min(82%, 720px); padding-bottom: calc(12px + max(env(safe-area-inset-bottom), 12px)); }
+#share-sheet h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex: none; }
+#share-sheet h2 small { font-size: 14px; font-weight: 500; color: #77777d; }
+.sh-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: #fff; border-radius: 22px; }
+.sh-row + .sh-row { border-top: 1px solid #ececee; }
+.sh-th { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.sh-th b { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.sh-th small { display: block; font-size: 13px; color: #77777d; margin-top: 1px; }
+.sh-ck { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #c9c9ce; display: grid; place-items: center; }
+.sh-ck svg { width: 14px; height: 14px; fill: none; stroke: transparent; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.sh-row.on .sh-ck { background: #0c0c0d; border-color: #0c0c0d; }
+.sh-row.on .sh-ck svg { stroke: #fff; }
+.sh-halls { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 14px 13px 50px; }
+.sh-halls .chip { background: #f1f1f3; box-shadow: none; min-height: 34px; padding: 6px 13px; font-size: 14px; }
+.sh-halls .chip.on { background: #0c0c0d; }
+.sh-go { flex: none; width: 100%; margin-top: 12px; }
 @media (max-width: 360px) { .area-pic { height: 100px; } .area-pic img { height: 88px; max-width: 74px; } .area-grid { gap: 7px; } }
 @media (prefers-reduced-motion: reduce) { .area-mask, .area-panel { transition: none; } }
 
