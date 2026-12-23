@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 排隊等前一輪跑完才開始時，要從最新的資料開始，不是觸發當時的版本
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -48,8 +50,8 @@ jobs:
             exit 0
           fi
           git commit -m "更新場次"
-          # 這段時間可能有別的更新推上來（評分、程式修改），先接上最新版再推，最多試 3 次
-          for i in 1 2 3; do git pull --rebase -q origin main && git push && exit 0; sleep 5; done
+          # 這段時間可能有別的更新推上來（評分、程式修改），先接上最新版再推，最多試 3 次；同一個檔案都有改就用這次抓的
+          for i in 1 2 3; do git pull --rebase -X theirs -q origin main && git push && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
           exit 1
       - name: 有區域抓取失敗
         if: steps.scrape.outcome == 'failure'

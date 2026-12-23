@@ -249,6 +249,22 @@ function normVersions(list) {
   return [...new Set(out)].filter(v => !/^2D$/i.test(v));
 }
 
+/** 官網讀不到時：開眼只有今天的場次，之後的日期沿用上次官網的（最多沿用 12 小時，避免一直掛著舊資料） */
+function keepOfficial(th, shows, films, prev) {
+  const old = prev?.theaters?.find(t => t.id === th.id);
+  const since = old?.kept || (old?.src === 'official' && prev.updated);
+  if (!since || !(Date.now() - Date.parse(since) < 12 * 3600e3)) return;
+  const have = new Set(shows.filter(s => s.t === th.id).map(s => s.d)), today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+  const add = prev.shows.filter(s => s.t === th.id && s.d >= today && !have.has(s.d));
+  for (const s of add) {
+    const f = prev.films.find(x => x.id === s.f);
+    if (f && !films.has(f.id)) films.set(f.id, f);
+  }
+  shows.push(...add);
+  th.kept = since;
+  console.log(`  ${th.name}：沿用上次官網的 ${add.length} 場（之後的日期）`);
+}
+
 let bootP = null;   // 秀泰官網的資料一次就有全台灣，三個區域共用
 async function scrapeArea(area) {
   AREA = AREAS[area]; OUT = new URL(`../data/${area}.json`, import.meta.url);
@@ -321,12 +337,18 @@ async function scrapeArea(area) {
   }
 
   // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
-  for (const th of theaters) {
-    const src = Object.entries(OFFICIAL).find(([n]) => normName(n) === normName(th.name))?.[1];
-    if (!src) continue;
+  // 官網偶爾會有一小段時間連不上：失敗的排到最後再試一次，還是不行才用開眼
+  const officialQ = theaters.map(th => ({ th, src: Object.entries(OFFICIAL).find(([n]) => normName(n) === normName(th.name))?.[1] })).filter(x => x.src);
+  for (const job of officialQ) {
+    const { th, src } = job;
     let raw;
     try { raw = await src.fn(); }
-    catch (e) { console.warn(`✗ ${th.name}（${src.name}）讀取失敗，用開眼：${e.message}`); continue; }
+    catch (e) {
+      const last = job.again || /捷徑/.test(src.name);   // 新光讀的是手機存好的檔案，再試也一樣
+      console.warn(`✗ ${th.name}（${src.name}）讀取失敗，${last ? '用開眼' : '最後再試一次'}：${e.message}`);
+      if (last) keepOfficial(th, shows, films, prev); else officialQ.push({ th, src, again: true });
+      continue;
+    }
     const cutoff = Date.now() - 3 * 3600e3;
     raw = raw.filter(r => {
       const [y, m, d] = r.d.split('-').map(Number);
