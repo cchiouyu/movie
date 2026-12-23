@@ -16,9 +16,11 @@
   <meta name="apple-mobile-web-app-title" content="電影查詢" />
   <meta name="theme-color" content="#f3f3f2" />
 
-  <link rel="stylesheet" href="style.css?v=70" />
+  <link rel="stylesheet" href="style.css?v=71" />
 </head>
 <body>
+  <!-- 最底層：選到的城市的街景（app.js 的 showCity） -->
+  <div id="citybg" aria-hidden="true"></div>
   <!-- 線條圖示（同陸遛ㄦ的風格）：<svg class="ico"><use href="#i-xxx"/></svg> -->
   <svg style="position:absolute;width:0;height:0" aria-hidden="true">
     <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.2"/></symbol>
@@ -62,6 +64,6 @@
   <section id="area-sheet" hidden></section>
 
   <script src="vendor/s2t.js?v=1"></script>
-  <script src="app.js?v=102"></script>
+  <script src="app.js?v=103"></script>
 </body>
 </html>

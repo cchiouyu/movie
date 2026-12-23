@@ -127,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.54.6';
+const APP_VERSION = '1.55.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -516,6 +516,24 @@ async function loadShowtimes(manual = false) {
   }
 }
 
+// 畫面最底層的城市街景：每個城市一層，換區域時互相淡入淡出，圖沒抓好之前先不出現
+function cityLayer(a) {
+  const bg = $('#citybg');
+  let el = bg.querySelector(`[data-city="${a}"]`);
+  if (!el) {
+    bg.insertAdjacentHTML('beforeend', `<div class="city" data-city="${a}"><img src="assets/3d/city-${a}.webp" alt="" decoding="async"></div>`);
+    el = bg.lastElementChild;
+  }
+  return el;
+}
+async function showCity() {
+  const a = AREA;
+  document.documentElement.dataset.area = a;   // 彈出頁面（電影介紹、時刻表、設定）的背景用 CSS 變數換
+  const el = cityLayer(a);
+  try { await el.firstElementChild.decode(); } catch {}
+  if (a === AREA) for (const x of $('#citybg').children) x.classList.toggle('on', x === el);
+}
+
 // 換區域：記住選擇，篩選條件全部歸零，再抓那一區的場次
 function setArea(a) {
   if (!AREAS[a] || a === AREA) return;
@@ -523,6 +541,7 @@ function setArea(a) {
   try { localStorage.setItem(LS.area, a); } catch {}
   const { view, detailId } = state;
   Object.assign(state, STATE0, { view, detailId });
+  showCity();
   const k = ST.kept[a];
   ST.req++; ST.loading = false; ST.error = null;
   Object.assign(ST, { data: k?.data || null, fetchedAt: k?.at || 0, date: null, query: '', filmId: null, ver: 'all', th: 'all', lang: 'all' });
@@ -2436,12 +2455,13 @@ $('#detail').addEventListener('scroll', e => {
 
 $('#btn-settings').addEventListener('click', () => openSettings());
 $('#btn-back').addEventListener('click', () => history.back());
+showCity();
 handleSetupHash();
 history.replaceState({ view: 'home', idx: 0 }, '');
 render();
 loadShowtimes();
 loadExtraRatings();
-setTimeout(() => { for (const k in AREAS) new Image().src = `assets/3d/area-${k}.webp`; }, 2500);   // 先抓好區域圖示，第一次打開選單就看得到
+setTimeout(() => { for (const k in AREAS) { new Image().src = `assets/3d/area-${k}.webp`; cityLayer(k); } }, 2500);   // 先抓好區域圖示和街景，第一次打開選單、換區域就看得到
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - ST.fetchedAt > 30 * 60 * 1000) loadShowtimes(true);

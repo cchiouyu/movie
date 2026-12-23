@@ -167,6 +167,12 @@ function showtimesShows(boot, corpId, theaterId, films) {
   return out;
 }
 
+/** 片名結尾的版本說明（前面空一格或用括號）：「彩蛋版」「特別場」。「劇場版」「電影版」是片名的一部分，不拆 */
+function baseTitle(title) {
+  const m = title.match(/^(.{2,}?)(?:\s+|\s*[（(])([^\s（()）：:]{1,10}(?:版|場))[）)]?$/);
+  return m && !/(劇場|電影|動畫|真人|影集)版$/.test(m[2]) ? { base: m[1].trim(), label: m[2] } : { base: title, label: null };
+}
+
 function splitVariant(name, byTitle) {
   const paren = name.match(/^(.*?)\s*[（(]([^（）()]+)[）)]\s*$/);
   if (paren) {
@@ -410,16 +416,42 @@ async function scrapeArea(area) {
       if (k && k.length >= 4) (groups.get(k) || groups.set(k, []).get(k)).push(f);
     }
     const remap = new Map();
+    // 片名後面多接的版本說明改成場次標籤（秀泰曾把整部片暫時改名成「…末日崛起 彩蛋版」）
+    const tag = (f, label) => { for (const s of shows) if (s.f === f.id && !s.v.includes(label)) s.v = [...s.v, label]; };
     for (const fs of groups.values()) {
       if (fs.length < 2) continue;
       const target = fs.find(f => !/^(st|o)/.test(f.id)) || fs[0];
-      const official = fs.find(f => f !== target && /^(st|o)/.test(f.id));
-      for (const f of fs) if (f !== target) remap.set(f.id, target.id);
       console.log(`合併同一部片：${fs.map(f => f.title).join('＝')}`);
+      const own = baseTitle(target.title).label;
+      for (const f of fs) {
+        if (f === target) continue;
+        const b = baseTitle(f.title);
+        if (b.label && b.label !== own) { tag(f, b.label); f.title = b.base; f.variant = true; }
+        remap.set(f.id, target.id);
+      }
+      const names = fs.filter(f => f !== target && /^(st|o)/.test(f.id));
+      const official = names.find(f => !f.variant) || names[0];
       if (official) target.title = official.title;
       for (const f of fs) if (f !== target) { target.runtime ||= f.runtime; target.rating ||= f.rating; }
     }
-    for (const s of shows) if (remap.has(s.f)) s.f = remap.get(s.f);
+    // 沒有英文片名可以比對的（威秀、新光等官網）：片名一樣，或只差版本說明，就是同一部
+    const enOf = f => normTitle(EN_TITLE.get(f.id) || info[f.id]?.info?.en || '');
+    const used = new Set(shows.map(s => s.f));
+    const rest = [...films.values()].filter(f => used.has(f.id) && !remap.has(f.id)).sort((a, b) => /^(st|o)/.test(a.id) - /^(st|o)/.test(b.id));
+    const byName = new Map();
+    for (const f of rest) if (!byName.has(normTitle(f.title))) byName.set(normTitle(f.title), f);
+    for (const f of rest) {
+      if (!/^(st|o)/.test(f.id)) continue;
+      const b = baseTitle(f.title);
+      const same = byName.get(normTitle(f.title)), g = same !== f ? same : b.label && byName.get(normTitle(b.base));
+      if (!g || g === f || (enOf(f) && enOf(g) && enOf(f) !== enOf(g))) continue;
+      if (same === f) tag(f, b.label);
+      remap.set(f.id, g.id);
+      g.runtime ||= f.runtime; g.rating ||= f.rating;
+      console.log(`合併同一部片：${g.title}＝${f.title}`);
+    }
+    for (const s of shows) while (remap.has(s.f)) s.f = remap.get(s.f);
+    for (const f of films.values()) delete f.variant;
   }
 
   // 去除重複、排序
