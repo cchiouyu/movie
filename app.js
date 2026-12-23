@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.64.1';
+const APP_VERSION = '1.64.2';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -741,7 +741,7 @@ function backShare() {
   if (!shareOpen()) return;
   const pushed = navCur().share;
   closeShare();
-  if (pushed) history.back();
+  if (pushed) goBack();
 }
 function sharePickDate(d) {
   SC.date = d;
@@ -976,7 +976,7 @@ function backArea() {
   if (!areaOpen()) return;
   const pushed = navCur().area;
   closeArea();
-  if (pushed) history.back();
+  if (pushed) goBack();
 }
 // 選了一區：先打勾，場次還沒抓好就等一下（最多 4 秒），資料到了才換畫面、收起選單
 async function pickArea(a) {
@@ -2668,8 +2668,8 @@ document.addEventListener('click', e => {
   else if (act === 'area-pick') pickArea(a.dataset.area);
   else if (act === 'pick-th') goView('theater', { th: a.dataset.th });
   else if (act === 'open-settings') openSettings();
-  else if (act === 'close-settings') { if (navCur().settings) history.back(); else closeSettings(); }
-  else if (act === 'close-detail') { if (navCur().detail) history.back(); else closeDetail(); }
+  else if (act === 'close-settings') { if (navCur().settings) goBack(); else closeSettings(); }
+  else if (act === 'close-detail') { if (navCur().detail) goBack(); else closeDetail(); }
   else if (act === 'detail') openDetail(+a.dataset.id);
   else if (act === 'share-film' || act === 'share-go') shareFilm();
   else if (act === 'share-th') shareToggle(a.dataset.th);
@@ -2678,7 +2678,7 @@ document.addEventListener('click', e => {
   else if (act === 'share-close') backShare();
   else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
-  else if (act === 'close-st') { if (navCur().st) history.back(); else closeShowtimes(); }
+  else if (act === 'close-st') { if (navCur().st) goBack(); else closeShowtimes(); }
   else if (act === 'date') { ST.date = a.dataset.date; render(); }
   else if (act === 'st-date') { ST.date = a.dataset.date; renderStSheet(); }
   else if (act === 'st-ver') { ST.ver = a.dataset.ver; renderStSheet(); }
@@ -2741,12 +2741,12 @@ document.addEventListener('input', e => {
   if (e.target.id === 'st-q') { ST.query = e.target.value; render(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
+  if (e.key === 'Escape' && !e.repeat) {
     if (areaOpen()) backArea();
-    else if (!$('#settings').hidden) navCur().settings ? history.back() : closeSettings();
-    else if (!$('#st-sheet').hidden) navCur().st ? history.back() : closeShowtimes();
-    else if (!$('#detail').hidden) navCur().detail ? history.back() : closeDetail();
-    else if (state.view !== 'home') history.back();
+    else if (!$('#settings').hidden) navCur().settings ? goBack() : closeSettings();
+    else if (!$('#st-sheet').hidden) navCur().st ? goBack() : closeShowtimes();
+    else if (!$('#detail').hidden) navCur().detail ? goBack() : closeDetail();
+    else if (state.view !== 'home') goBack();
   }
 });
 
@@ -2754,14 +2754,22 @@ document.addEventListener('keydown', e => {
 // 每一頁都是真的瀏覽器歷史紀錄（iOS 左滑返回時看到的上一頁快照才會正確）。
 // 每筆紀錄帶 idx；返回之後如果被「前進」手勢帶回後面的頁，就立刻退回原本那頁，不切換畫面。
 // （v1.22 改成只留兩筆紀錄的做法，會讓 iOS 返回手勢顯示空白快照而變黑畫面，已改掉）
-const NAV = { idx: 0, max: 0, cur: { view: 'home', idx: 0 }, bouncing: false };   // max：最後開過的那頁；大於 idx 就是「有頁可以前進」
+const NAV = { idx: 0, max: 0, n: 0, cur: { view: 'home', idx: 0 }, bouncing: false };   // max：最後開過的那頁；大於 idx 就是「有頁可以前進」；n：換過幾次頁
 const navCur = () => NAV.cur;
 function navPush(st) {
   st = { ...st, idx: NAV.idx + 1 };
-  NAV.idx = NAV.max = st.idx; NAV.cur = st;
+  NAV.idx = NAV.max = st.idx; NAV.cur = st; NAV.n++;
   history.pushState(st, '');
   edgeGuard();
 }
+function goBack() { NAV.n++; history.back(); }
+// 連點兩下：第一下已經換頁了，第二下不算。不然關閉會一次退兩層，或點到新頁面上剛好在同一個位置的東西
+const TAP = { t: -1e3, x: 0, y: 0, n: 0 };
+addEventListener('click', e => {
+  if (!e.detail) return;                     // 鍵盤、程式觸發的不管
+  if (e.timeStamp - TAP.t < 350 && Math.hypot(e.clientX - TAP.x, e.clientY - TAP.y) < 30 && TAP.n !== NAV.n) { e.stopPropagation(); e.preventDefault(); return; }
+  Object.assign(TAP, { t: e.timeStamp, x: e.clientX, y: e.clientY, n: NAV.n });
+}, true);
 // 按壓回饋：手指一碰到能點的東西就微縮、變暗，放開彈回；開始滑動就取消（不會捲動時整排閃）
 const PRESS = { el: null, x: 0, y: 0, t: 0 };
 const PRESSABLE = '[data-action], button, a[href], .chip, .tile, summary';
@@ -2869,7 +2877,7 @@ window.addEventListener('popstate', ev => {
     history.go(NAV.idx - idx);
     return;
   }
-  NAV.idx = idx; NAV.cur = st;
+  NAV.idx = idx; NAV.cur = st; NAV.n++;
   edgeGuard();
   applyNav(st);
 });
@@ -2911,7 +2919,7 @@ $('#detail').addEventListener('scroll', e => {
 }, { passive: true });
 
 $('#btn-settings').addEventListener('click', () => openSettings());
-$('#btn-back').addEventListener('click', () => history.back());
+$('#btn-back').addEventListener('click', goBack);
 showCity();
 handleSetupHash();
 history.replaceState({ view: 'home', idx: 0 }, '');

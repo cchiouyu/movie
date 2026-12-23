@@ -226,7 +226,7 @@ async function scrapeAtmovies(th, films, shows, prev) {
     shows.push(...p.shows.filter(s => s.d));
   }
   // 清晨開眼的影城頁還停在昨天，點到今天卻是空的（之後才補上）：上次抓到過的先留著，不要被空的蓋掉
-  const today = new Date(Date.now() + (8 - 5) * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+  const today = showDay();
   for (const p of pages) {
     if (p.shows.length || !p.date || p.date < today) continue;
     const old = (prev?.shows || []).filter(s => s.t === th.id && s.d === p.date);
@@ -281,7 +281,7 @@ function keepOfficial(th, shows, films, prev) {
   const old = prev?.theaters?.find(t => t.id === th.id);
   const since = old?.kept || (['official', 'showtimes'].includes(old?.src) && prev.updated);
   if (!since || !(Date.now() - Date.parse(since) < 12 * 3600e3)) return;
-  const have = new Set(shows.filter(s => s.t === th.id).map(s => s.d)), today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+  const have = new Set(shows.filter(s => s.t === th.id).map(s => s.d)), today = showDay();
   const add = prev.shows.filter(s => s.t === th.id && s.d >= today && !have.has(s.d));
   for (const s of add) {
     const f = prev.films.find(x => x.id === s.f);
@@ -293,6 +293,7 @@ function keepOfficial(th, shows, films, prev) {
 }
 
 const RETRY_GAP = 60e3;
+const showDay = () => new Date(Date.now() + (8 - 5) * 3600e3).toISOString().slice(0, 10);   // 台灣的今天，凌晨 5 點換日
 let bootP = null;   // 秀泰官網的資料一次就有全台灣，三個區域共用
 async function scrapeArea(area) {
   AREA = AREAS[area]; OUT = new URL(`../data/${area}.json`, import.meta.url);
@@ -341,7 +342,7 @@ async function scrapeArea(area) {
       // 抓失敗時沿用上次的資料，避免該影城整個消失
       if (prev) {
         th.site = prev.theaters?.find(x => x.id === th.id)?.site || null;
-        for (const s of prev.shows || []) if (s.t === th.id) {
+        for (const s of prev.shows || []) if (s.t === th.id && s.d >= showDay()) {
           shows.push(s);
           const f = prev.films?.find(x => x.id === s.f);
           if (f && !films.has(f.id)) films.set(f.id, f);
@@ -398,7 +399,7 @@ async function scrapeArea(area) {
     const atm = shows.filter(s => s.t === th.id);
     // 官網沒標廳名時（keepAtmoviesLabels）：用開眼同一部片、同一時間的標籤補上
     const atmLabel = new Map(atm.map(s => [`${s.f}|${s.time}`, s.v]));
-    const asked = new Set(raw.map(r => r.d)), today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+    const asked = new Set(raw.map(r => r.d)), today = showDay();
     const kept = partial ? prev.shows.filter(s => s.t === th.id && s.d > today && !asked.has(s.d)) : [];   // 這次沒問的日期沿用上次的
     const officialDates = new Set([...asked, ...kept.map(s => s.d)]);
     const keep = shows.filter(s => !(s.t === th.id && officialDates.has(s.d)));
@@ -491,6 +492,7 @@ async function scrapeArea(area) {
       if (!g || g === f || (enOf(f) && enOf(g) && enOf(f) !== enOf(g))) continue;
       if (same === f) tag(f, b.label);
       remap.set(f.id, g.id);
+      if (/^(st|o)/.test(g.id) && f.title.length < g.title.length) g.title = f.title;   // 留比較簡潔的寫法
       g.runtime ||= f.runtime; g.rating ||= f.rating;
       console.log(`合併同一部片：${g.title}＝${f.title}`);
     }
