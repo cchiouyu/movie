@@ -10,19 +10,30 @@
 2. **選時段**：接下來 3 小時、早場、午場、傍晚、晚場、深夜或自訂時段
 3. **選影城**：選影城 → 每部片的場次時間一覽
 4. **選特殊廳**：IMAX、4DX、ScreenX、TITAN、Gold Class、杜比…的場次
-5. **選好評**：依 TMDB 評分篩選、排序（需要 TMDB 金鑰）
+5. **選好評**：依 IMDb、TMDB 評分篩選、排序，另外有票房榜和歷史經典榜
 6. **選熱門**：依這一區未來 7 天排片數，或 TMDB 熱門度排序（Google 沒有公開搜尋次數）
 7. **即將上映**：這一區之後才開始有場次的片（抓資料時記下每部片最早有場次的日期 `since`，排除已在上映的片），以及 TMDB 台灣即將上映的片（全台同一份清單，不管這一區有沒有場次）
 
 - 電影介紹頁右上角的分享鈕：把海報、評分、簡介、自己選的日期、影城（或影廳）的場次畫成一張圖，用系統的分享選單傳出去（對方不用裝 App）。畫圖的程式在 `app.js` 的 `drawShareCard`。
-- 分享設定：用 QR Code、連結或設定碼，把 TMDB 金鑰搬到另一支手機
-- 不需要伺服器；TMDB 金鑰只存在手機的瀏覽器裡
+- 不需要伺服器，也不用金鑰：打開網址就能用。場次、海報、介紹、評分都由 GitHub Actions 定時抓好，App 只讀 `data/` 裡的結果
 
 ## 使用方式
 
-1. 到 [TMDB](https://www.themoviedb.org/settings/api) 免費申請 API 金鑰（個人、非商業用途）
-2. 用 iPhone Safari 開啟網址，按「分享 → 加入主畫面」
-3. 打開 App，按右上角齒輪貼上金鑰
+1. 用 iPhone Safari 開啟網址，按「分享 → 加入主畫面」
+2. 打開就能用，不用做任何設定
+
+設定頁可以填自己的 TMDB 金鑰（不填也沒關係）：填了的話，剛公布、GitHub 還沒抓到的片會直接去 TMDB 查。金鑰只存在那支手機的瀏覽器裡，可以用 QR Code、連結或設定碼搬到另一支手機。
+
+## 電影資料（TMDB）
+
+`.github/workflows/tmdb.yml` 在每次更新場次之後執行 `scripts/tmdb.mjs`，把海報、簡介、演員、預告片、評分、台灣上映日抓下來。需要在 repo 的 Settings → Secrets and variables → Actions 加上 `TMDB_KEY`（免費金鑰：https://www.themoviedb.org/settings/api ，個人、非商業用途），沒設定就跳過。
+
+- `data/tmdb.json`：總表。`films` 三個區域有場次的片、`box` 票房榜、`classics` 經典榜、`soon` 台灣即將上映、`m` 每部片的評分和人數
+- `data/m/<TMDB 編號>.json`：每部片的介紹，只留 App 用得到的欄位
+- 比對順序：IMDb 編號 → 片名完全一樣（年份相近優先）→ 英文片名 → 像的片名（標 `w`，之後會再比對）。執行紀錄最後會列出 TMDB 找不到、片名不完全一樣的片
+- 新的片馬上抓；抓過的輪流更新：上映中約 6 小時、即將上映一天、票房榜一週、經典榜一個月（TMDB 規定最多存六個月）。離開清單的片一週後刪掉
+- TMDB 連不上或金鑰失效時沿用上次的資料。手動執行時勾「全部重新比對」會整批重抓一次
+- 金鑰只能放在 Secret：不要寫進網頁、資料檔或執行紀錄
 
 ## 場次資料
 
@@ -50,6 +61,7 @@
 - `style.css`：樣式
 - `scripts/scrape.mjs`：場次抓取程式（開眼、秀泰）
 - `scripts/sources.mjs`：其他影城官網的場次解析
+- `scripts/tmdb.mjs`：電影資料（海報、介紹、評分）抓取程式
 - `relay/`：台灣機房的代抓服務（Google Cloud Run）
 - `data/taipei.json`、`data/taichung.json`、`data/tainan.json`：各區場次資料（自動更新）
 - `vendor/qrcode.js`：QR Code 產生器（qrcode-generator，MIT 授權）
@@ -66,7 +78,7 @@ App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數�
 
 `scripts/imdb-recent.mjs` 由 `.github/workflows/imdb.yml` 每天整理近 3 年電影（評分人數 ≥ 100）的 IMDb 分數，輸出 `data/imdb.json`；選到的區域沒有場次的片（已下檔、沒上映）打開電影介紹時，用 IMDb 編號查這張表顯示 IMDb 分數。`scripts/ratings.mjs` 查三個區域在演的片（OMDb 免費額度一天 1,000 次，舊片一天只查一次），下檔的片保留評分半年（IMDb 分數持續用資料集更新）。
 
-`scripts/classics.mjs` 由 `.github/workflows/classics.yml` 每月 1、15 號（約兩週一次）讀 IMDb 官方資料集（title.ratings、title.basics，串流讀取），用加權分數算出前 250 名電影，OMDb 補爛番茄、Metacritic、國家、海報（存 60 天），輸出 `data/classics.json`。中文片名與 TMDB 海報由前端用 IMDb 編號查 TMDB 後存在手機裡。
+`scripts/classics.mjs` 由 `.github/workflows/classics.yml` 每月 1、15 號（約兩週一次）讀 IMDb 官方資料集（title.ratings、title.basics，串流讀取），用加權分數算出前 250 名電影，OMDb 補爛番茄、Metacritic、國家、海報（存 60 天），輸出 `data/classics.json`。中文片名與 TMDB 海報由 `scripts/tmdb.mjs` 用 IMDb 編號查。
 
 `scripts/ratings.mjs` 由 `.github/workflows/ratings.yml` 每 6 小時跑一次（PTT 一天搜兩次），輸出 `data/ratings.json`：
 - IMDb：開眼電影頁上的 IMDb 編號／英文片名 → OMDb API。需要在 repo 的 Settings → Secrets → Actions 加上 `OMDB_KEY`（免費金鑰：https://www.omdbapi.com/apikey.aspx），沒設定就只抓 PTT。

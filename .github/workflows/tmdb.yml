@@ -1,0 +1,48 @@
+name: 更新電影資料（TMDB）
+
+on:
+  # 每次更新場次之後接著跑：新加入的片幾分鐘內就有海報和介紹
+  workflow_run:
+    workflows: ['更新場次（台北、台中、台南）']
+    types: [completed]
+  workflow_dispatch: # 可在 Actions 頁面手動執行
+    inputs:
+      full:
+        description: 全部重新比對、重新抓一次（平常不用，輪流更新就好）
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmdb
+  cancel-in-progress: false
+
+jobs:
+  tmdb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # 要從剛更新好的場次開始，不是觸發當時的版本
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 抓取海報、介紹、評分
+        run: node scripts/tmdb.mjs $MODE
+        env:
+          MODE: ${{ inputs.full && 'full' || '' }}
+          # TMDB 免費金鑰（https://www.themoviedb.org/settings/api），只在這裡用，不會寫進網頁
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+      - name: 有變動才提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/tmdb.json data/m 2>/dev/null || true
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -q -m "更新電影資料"
+          # 推不上去就重試；三次都不行要標成失敗，不能當作成功
+          for i in 1 2 3; do git pull --rebase -X theirs -q origin main && git push && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
+          exit 1

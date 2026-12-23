@@ -1,0 +1,246 @@
+// 電影資料（TMDB）：海報、簡介、演員、預告片、評分、台灣上映日。App 只讀這裡抓好的結果，手機不用設定金鑰
+// 由 .github/workflows/tmdb.yml 在每次更新場次之後執行，也可在本機執行：TMDB_KEY=xxxx node scripts/tmdb.mjs [full]
+// 金鑰放在 GitHub 的 Secret（TMDB_KEY），只有這支程式用得到：不要寫進資料檔，也不要印在執行紀錄裡（公開資料庫的紀錄誰都看得到）
+// 輸出：
+// - data/tmdb.json 總表。films：三個區域有場次的片、box：票房榜、classics：經典榜、soon：台灣即將上映、
+//   m：TMDB 編號 → [評分, 評分人數]（列在這裡的都有介紹檔；第三個數字是離開清單的日子，留一週再刪）
+// - data/m/<TMDB 編號>.json 每部片的介紹（欄位名稱跟 TMDB 一樣，只留 App 用得到的）
+// 新的片馬上查；查過的輪流更新：上映中約 6 小時、即將上映一天、票房榜一週、經典榜一個月（TMDB 規定最多存六個月）
+import { readFile, writeFile, readdir, mkdir, unlink } from 'node:fs/promises';
+
+const DATA = new URL('../data/', import.meta.url), DIR = new URL('m/', DATA), OUT = new URL('tmdb.json', DATA);
+const KEY = (process.env.TMDB_KEY || '').trim(), FULL = process.argv.includes('full');
+if (!KEY) { console.log('::warning::還沒設定 TMDB_KEY，這次不抓電影資料'); process.exit(0); }
+if (!/^[0-9a-f]{32}$|^eyJ[\w.-]+$/.test(KEY)) { console.log('::error::TMDB_KEY 的格式不對：要貼 32 碼的「API 金鑰」，或 eyJ 開頭的「API 讀取存取權杖」'); process.exit(1); }
+
+globalThis.window = globalThis;                 // s2t.js 是給網頁用的，結果掛在 window 上
+await import('../vendor/s2t.js');
+const s2t = globalThis.S2T;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const json = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (fallback === undefined) throw e; return fallback; } };
+
+/* ---------- TMDB ---------- */
+let used = 0, nextAt = 0, stop = null, failRow = 0;
+const fails = [];
+async function tmdb(path, params = {}) {
+  const url = new URL('https://api.themoviedb.org/3' + path), headers = { accept: 'application/json' };
+  for (const [k, v] of Object.entries({ language: 'zh-TW', ...params })) url.searchParams.set(k, v);
+  if (KEY.startsWith('eyJ')) headers.authorization = `Bearer ${KEY}`;     // v4「讀取存取權杖」；另一種是 v3「API 金鑰」
+  else url.searchParams.set('api_key', KEY);
+  for (let i = 0; ; i++) {
+    const at = Math.max(Date.now(), nextAt);                              // 一秒最多 25 次（TMDB 的上限約 40 次）
+    nextAt = at + 40;
+    await sleep(at - Date.now());
+    let res = null;
+    try {
+      used++;
+      res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+      if (res.ok) { const j = await res.json(); failRow = 0; return j; }
+    } catch { res = null; }                                               // 連不上、逾時、內容不完整
+    if (res?.status === 404) return null;
+    if (res?.status === 401) throw stop = new Error('TMDB_KEY 不能用（HTTP 401），請到 GitHub 的 Secret 檢查');
+    if (i >= 3 || (res && res.status < 500 && res.status !== 429)) {
+      if (++failRow >= 12) stop ||= new Error('TMDB 一直連不上，先停下來，其他的下次再抓');
+      throw new Error(`${path} ${res ? `HTTP ${res.status}` : '連不上'}`);                 // 只寫路徑，不寫網址（裡面有金鑰）
+    }
+    await sleep(Math.min(30, +res?.headers.get('retry-after') || 2 * (i + 1)) * 1000);
+  }
+}
+// 一次 8 部。單一部片失敗就沿用上次的；連續 12 次都失敗代表 TMDB 連不上，剩下的不用再試
+async function each(list, fn) {
+  const q = [...list];
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (q.length && !stop) {
+      const x = q.shift();
+      try { await fn(x); } catch (e) { fails.push(e.message); }
+    }
+  }));
+}
+
+/* ---------- 片名 ---------- */
+const norm = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台').replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
+const clean = t => t.replace(/^\s*[（(][^（）()]*(直播|特別場|限定場)[）)]\s*/, '').replace(/\s*[（(][^（）()]{1,2}語版[）)]$/, '')
+  .replace(/[\s:：]*(數位修復版?|4K.*修復版?|經典重映|重映版?|特別場|現場直播|LIVE\s*VIEWING)$/i, '').trim() || t;
+// 兩個片名像不像：最長的相同片段占比較短的那個幾成（不到一半算 0）
+function like(a, b) {
+  a = norm(a); b = norm(b);
+  if (a.length > b.length) [a, b] = [b, a];
+  for (let n = a.length; n >= Math.max(2, a.length / 2); n--) for (let i = 0; i + n <= a.length; i++) if (b.includes(a.slice(i, i + n))) return n / a.length;
+  return 0;
+}
+const hasHan = s => /\p{Script=Han}/u.test(s || '');
+const isZh = s => hasHan(s) && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(s);
+// 片名優先用中文：台灣片名 → 華語片的原文片名 → 其他地區的中文片名 → TMDB 給的（英文或原文）。跟 App 的 ensureZh 一樣
+function zhTitle(d) {
+  let { title, original_title: orig } = d;
+  const ok = () => isZh(title) || (hasHan(title) && title !== orig);
+  if (!ok() && ['zh', 'cn'].includes(d.original_language) && hasHan(orig)) [title, orig] = [orig, title];
+  if (!ok()) {
+    const tr = zhData(d).map(x => [x.iso_3166_1, x.data?.title]), alt = (d.alternative_titles?.titles || []).map(x => [x.iso_3166_1, x.title]);
+    const get = (list, c) => list.find(([k, t]) => k === c && isZh(t))?.[1];
+    title = get(tr, 'TW') || get(alt, 'TW') || get(tr, 'HK') || get(alt, 'HK') || get(tr, 'CN') || get(alt, 'CN') || get(tr, 'SG') || title;
+  }
+  return { title: s2t(title), original_title: orig };
+}
+const zhData = d => (d.translations?.translations || []).filter(x => x.iso_639_1 === 'zh');
+
+/* ---------- 一部片的介紹：只留 App 用得到的欄位 ---------- */
+const yes = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && v !== false));
+function trim(d) {
+  // 沒有台灣的簡介：先用其他地區的中文簡介（轉繁體），都沒有才用英文
+  const zh = d.overview || ['TW', 'HK', 'SG', 'CN'].map(c => zhData(d).find(x => x.iso_3166_1 === c)?.data?.overview).find(Boolean);
+  const en = zh ? '' : (d.translations?.translations || []).filter(x => x.iso_639_1 === 'en').map(x => x.data?.overview).find(Boolean);
+  const tw = (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'TW');
+  return yes({
+    id: d.id, imdb_id: d.imdb_id, ...zhTitle(d), original_language: d.original_language, release_date: d.release_date, runtime: d.runtime || null,
+    overview: zh ? s2t(zh).trim() : (en || '').trim(), overviewEn: !zh && !!en,
+    poster_path: d.poster_path, backdrop_path: d.backdrop_path,
+    genres: (d.genres || []).map(g => ({ id: g.id, name: g.name })),
+    spoken_languages: (d.spoken_languages || []).map(l => ({ iso_639_1: l.iso_639_1 })),
+    credits: {
+      cast: (d.credits?.cast || []).slice(0, 15).map(c => yes({ name: c.name, character: c.character, profile_path: c.profile_path })),
+      crew: (d.credits?.crew || []).filter(c => c.job === 'Director').map(c => ({ job: c.job, name: c.name })),
+    },
+    videos: { results: (d.videos?.results || []).filter(v => v.site === 'YouTube' && v.iso_639_1 === 'zh' && ['Trailer', 'Teaser'].includes(v.type))
+      .map(v => ({ site: v.site, type: v.type, official: !!v.official, iso_639_1: v.iso_639_1, iso_3166_1: v.iso_3166_1, key: v.key })) },
+    release_dates: { results: tw ? [{ iso_3166_1: 'TW', release_dates: tw.release_dates.map(r => yes({ type: r.type, release_date: r.release_date?.slice(0, 10), certification: r.certification })) }] : [] },
+  });
+}
+
+/* ---------- 讀現有的資料 ---------- */
+const prev = await json('tmdb.json', { films: {}, box: {}, classics: {}, soon: [], m: {} });
+const ratings = (await json('ratings.json', { films: {} })).films;
+const showing = new Map();
+for (const a of ['taipei', 'taichung', 'tainan']) for (const f of (await json(`${a}.json`, { films: [] })).films) if (!showing.has(f.id)) showing.set(f.id, f.title);
+if (!showing.size) throw new Error('讀不到場次資料，不覆寫舊的電影資料');
+const boxList = (await json('boxoffice.json', { films: [] })).films, clList = (await json('classics.json', { films: [] })).films;
+const imdbOf = fid => ratings[fid]?.imdb?.id || ratings[fid]?.info?.imdb || '';
+await mkdir(DIR, { recursive: true });
+const have = new Set((await readdir(DIR)).filter(n => /^\d+\.json$/.test(n)).map(n => parseInt(n, 10))), info = new Map();
+for (const id of have) { const d = await json(`m/${id}.json`, null); if (d) info.set(id, d); }
+
+// 每兩小時一輪，輪到誰就更新誰（用編號排，不用另外記每部片上次更新的時間）
+const SLOT = Math.floor(Date.now() / 7200e3);
+const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; };
+const due = (k, every) => FULL || hash(k) % every === SLOT % every;
+
+/* ---------- 比對：場次、票房榜上的片名是 TMDB 的哪一部 ---------- */
+const weak = [], TW_YEAR = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
+const yearOf = r => +(r?.release_date || '').slice(0, 4) || 0;
+const search = async q => (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' }))?.results || [];
+async function match(title, { imdb = '', en = '', release = '' } = {}) {
+  const q = clean(title), names = new Set([title, q, en].map(norm).filter(Boolean)), y = +release.slice(0, 4) || TW_YEAR;
+  const same = r => names.has(norm(r.title)) || names.has(norm(r.original_title)), near = r => !r.release_date || Math.abs(yearOf(r) - y) <= 1;
+  const alike = r => Math.max(like(q, r.title), like(q, r.original_title));
+  // 有 IMDb 編號最準；但開眼的連結偶爾是錯的，片名完全不像、年份又差很多就不用
+  if (imdb) {
+    const r = (await tmdb(`/find/${imdb}`, { external_source: 'imdb_id' }))?.movie_results?.[0];
+    if (r && (same(r) || alike(r) || !release || Math.abs(yearOf(r) - y) <= 2)) return { id: r.id };
+  }
+  const rs = await search(q);
+  let r = rs.find(r => same(r) && near(r)) || rs.find(same);
+  if (!r && en) { const es = await search(en); r = es.find(r => same(r) && near(r)) || es.find(same); }
+  if (r) return { id: r.id };
+  // 片名不完全一樣（譯名、副標寫法不同）：用像的、年份相近的那一部，記下來之後再重新比對；都不像又不是最近的片就當作找不到
+  r = rs.find(r => alike(r) && near(r)) || rs.find(alike) || rs.find(near);
+  if (r) weak.push(`${title} → ${r.title}（${yearOf(r) || '?'}，像 ${Math.round(alike(r) * 100)}%）`);
+  return r ? { id: r.id, w: 1 } : { none: 1 };
+}
+
+// 先放上次比對好的：這次沒查成（TMDB 連不上、金鑰失效）就繼續用
+const carry = (keys, old) => Object.fromEntries([...keys].filter(k => old[k]).map(k => [k, old[k]]));
+const boKey = f => `${f.name}|${f.release}`;
+const films = carry(showing.keys(), prev.films), box = carry(boxList.map(boKey), prev.box), classics = carry(clList.map(f => f.id), prev.classics);
+await each(showing.keys(), async fid => {
+  const old = films[fid], tt = imdbOf(fid), x = ratings[fid] || {};
+  const wrong = tt && info.get(old?.id)?.imdb_id && info.get(old.id).imdb_id !== tt;   // 後來才查到的 IMDb 編號跟比對的不是同一部
+  if (old?.id && !old.w && !wrong && !FULL) return;
+  if (old && !due(fid, 3)) return;                // 上次找不到、或比對得不太有把握的，約 6 小時再試一次
+  films[fid] = await match(showing.get(fid), { imdb: tt, en: x.info?.en, release: x.info?.release });
+});
+const byName = new Map();                         // 片名一樣的直接用，不用再查一次
+for (const [fid, x] of Object.entries(ratings)) if (imdbOf(fid)) byName.set(norm(x.title), { imdb: imdbOf(fid) });
+for (const [fid, t] of showing) if (films[fid]?.id && !films[fid].w) byName.set(norm(t), { id: films[fid].id });
+await each(boxList, async f => {
+  const k = boKey(f), old = box[k], hit = byName.get(norm(f.name));
+  if (hit?.id) { box[k] = { id: hit.id }; return; }
+  if (old?.id && !old.w && !FULL) return;
+  if (old && !due(k, 84)) return;
+  box[k] = await match(f.name, { imdb: hit?.imdb, release: f.release });
+});
+await each(clList, async f => {
+  const old = classics[f.id];
+  if (old?.id || (old && !due(f.id, 84))) return;
+  const r = (await tmdb(`/find/${f.id}`, { external_source: 'imdb_id' }))?.movie_results?.[0];
+  classics[f.id] = r ? { id: r.id } : { none: 1 };
+});
+
+/* ---------- 台灣即將上映：明天起到三個月後的月底 ---------- */
+const TODAY = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const [ty, tm] = TODAY.split('-').map(Number), END = new Date(Date.UTC(ty, tm + 3, 0)).toISOString().slice(0, 10);
+let soon = prev.soon.filter(m => m.release_date > TODAY);
+if (!stop) try {
+  // 有指定 region 時，TMDB 用（也回傳）台灣的上映日期；2|3＝院線（小規模＋正式）
+  const page = n => tmdb('/discover/movie', { region: 'TW', with_release_type: '2|3', 'release_date.gte': TODAY, 'release_date.lte': END, sort_by: 'popularity.desc', page: n });
+  const p1 = await page(1), all = [...p1.results], seen = new Set();
+  for (let n = 2; n <= Math.min(p1.total_pages || 1, 12); n++) all.push(...(await page(n)).results);
+  soon = all.filter(m => m.release_date > TODAY && m.release_date <= END && !seen.has(m.id) && seen.add(m.id));
+} catch (e) { fails.push(`即將上映 ${e.message}`); }
+
+/* ---------- 介紹檔 ---------- */
+const every = new Map();                          // 編號 → 幾輪更新一次（同時在好幾份清單時用最勤的）
+const want = (list, n) => { for (const x of list) if (x?.id) every.set(x.id, Math.min(n, every.get(x.id) || 1e9)); };
+want(Object.values(films), 3); want(soon, 12); want(Object.values(box), 84); want(Object.values(classics), 360);
+const num = new Map(), r1 = x => Math.round((x || 0) * 10) / 10;
+let wrote = 0;
+await each([...every].filter(([id, n]) => !info.has(id) || !prev.m[id] || due(id, n)).map(([id]) => id), async id => {
+  const d = await tmdb(`/movie/${id}`, { append_to_response: 'credits,videos,release_dates,translations,alternative_titles', include_video_language: 'zh-TW,zh,en,null' });
+  if (!d) return;                                 // TMDB 刪掉的片：有舊的就用舊的
+  num.set(id, { v: r1(d.vote_average), n: d.vote_count || 0, pop: r1(d.popularity) });
+  const x = trim(d), s = JSON.stringify(x);
+  if (s !== JSON.stringify(info.get(id))) { await writeFile(new URL(`${id}.json`, DIR), s + '\n'); wrote++; }
+  info.set(id, x);
+});
+
+/* ---------- 總表 ---------- */
+const m = {}, day = Math.floor(Date.now() / 86400e3);
+for (const id of every.keys()) if (info.has(id)) { const x = num.get(id), o = prev.m[id]; m[id] = x ? [x.v, x.n] : o ? o.slice(0, 2) : [0, 0]; }
+// 剛離開清單的片留一週：手機上還是舊清單時點得開，場次暫時抓不到又回來的也不用重抓
+for (const [id, o] of Object.entries(prev.m)) if (!m[id] && have.has(+id) && day - (o[2] || day) < 7) m[id] = [o[0], o[1], o[2] || day];
+for (const id of have) if (!m[id]) await unlink(new URL(`${id}.json`, DIR));
+
+function pack(list, old, fn) {
+  const out = {};
+  for (const k of Object.keys(list).sort()) {
+    const x = list[k], d = info.get(x.id);
+    if (x.none) out[k] = { none: 1 };
+    else if (d) out[k] = { id: x.id, ...fn(d, old[k]), ...(x.w ? { w: 1 } : {}) };   // w：片名不完全一樣，之後會再比對
+    else if (m[old[k]?.id]) out[k] = old[k];                                         // 介紹這次沒抓到：先用上次的，上次也沒有就先不列，下次再補
+  }
+  return out;
+}
+const content = {
+  films: pack(films, prev.films, (d, o) => ({ p: d.poster_path || '', pop: num.get(d.id)?.pop ?? (o?.id === d.id ? o.pop : 0), g: d.genres.map(g => g.id), ol: d.original_language || '' })),
+  box: pack(box, prev.box, d => ({ p: d.poster_path || '' })),
+  classics: pack(classics, prev.classics, d => ({ t: d.title, p: d.poster_path || '' })),
+  soon: soon.sort((a, b) => a.release_date.localeCompare(b.release_date) || (b.popularity || 0) - (a.popularity || 0)).map(x => {
+    const d = info.get(x.id);
+    if (!d) return null;
+    return { id: x.id, title: d.title, original_title: d.original_title, original_language: d.original_language, poster_path: d.poster_path || '', release_date: x.release_date,
+      rt: d.runtime || 0, cert: (d.release_dates.results[0]?.release_dates || []).map(r => r.certification).filter(Boolean), im: d.imdb_id || '' };
+  }).filter(Boolean),
+  m,
+};
+if (!Object.keys(m).length) { console.log(`::error::一部都沒抓到，不寫檔。${stop?.message || ''}`); process.exit(1); }
+const lines = o => `{\n${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n')}\n}`;
+const { updated, ...before } = prev;
+if (JSON.stringify(before) === JSON.stringify(content)) console.log('總表沒有變動');
+else await writeFile(OUT, `{"updated":"${new Date().toISOString()}",\n"films":${lines(content.films)},\n"box":${lines(content.box)},\n"classics":${lines(content.classics)},\n"soon":[\n${content.soon.map(x => JSON.stringify(x)).join(',\n')}\n],\n"m":${JSON.stringify(m)}}\n`);
+
+const count = o => { const v = Object.values(o); return `${v.filter(x => x.id).length}／${v.length}`; };
+console.log(`查了 ${used} 次。上映中 ${count(content.films)}、票房榜 ${count(content.box)}、經典榜 ${count(content.classics)}、即將上映 ${content.soon.length}；介紹 ${Object.keys(m).length} 部，這次改了 ${wrote} 部`);
+const none = [...showing].filter(([fid]) => content.films[fid]?.none).map(([, t]) => t);
+if (none.length) console.log(`TMDB 找不到（上映中）：${none.join('、')}`);
+if (weak.length) console.log(`片名不完全一樣：\n  ${weak.join('\n  ')}`);
+if (fails.length) console.log(`::warning::有 ${fails.length} 次沒抓成，沿用上次的：${[...new Set(fails)].slice(0, 5).join('、')}`);
+if (stop) { console.log(`::error::${stop.message}`); if (/401/.test(stop.message)) process.exit(1); }

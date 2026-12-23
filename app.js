@@ -50,11 +50,11 @@ const TMDB = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
 const LS = {
   key: 'movie.tmdbKey',
-  rate: 'movie.tmdbMatch', // 這一區場次的電影 → TMDB 評分（快取）
+  rate: 'movie.tmdbMatch', // 有場次的電影 → TMDB 海報、評分（快取）
   boPoster: 'movie.boPoster', // 票房榜上的片名 → TMDB 海報（快取）
   classic: 'movie.classic',   // 歷史經典 IMDb 編號 → TMDB 中文片名、海報（快取）
   share: 'movie.share',       // 分享圖卡上次選的影城
-  soon: 'movie.soon',         // 台灣即將上映的清單（一天抓一次）
+  soon: 'movie.soon',         // 台灣即將上映的清單（快取）
   area: 'movie.area',         // 選擇的區域（taipei／taichung／tainan）
 };
 
@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.64.3';
+const APP_VERSION = '1.65.0';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -161,19 +161,67 @@ async function tmdb(path, params = {}, key = getKey()) {
 function errText(e) {
   switch (e.message) {
     case 'NO_KEY': return '尚未設定 TMDB 金鑰';
+    case 'NO_INFO': return '這部片的介紹還沒整理好，請晚點再看';
     case 'BAD_KEY': return 'TMDB 金鑰無效，請到設定檢查';
     case 'NETWORK': return '網路連線失敗，請稍後再試';
     default: return '載入失敗（' + e.message + '）';
   }
 }
 
-function noKeyHTML() {
-  return `<div class="notice">
-    <h2>${ico('film')} 開始使用</h2>
-    <p>電影資料來自 TMDB（The Movie Database）。請先到 TMDB 免費註冊並申請 API 金鑰，然後貼到設定裡。金鑰只會存在這支手機上。</p>
-    <button class="btn" data-action="open-settings">前往設定</button>
-  </div>`;
+/* ===== 電影資料：GitHub 先抓好，手機只讀結果 ===== */
+// scripts/tmdb.mjs 定時去 TMDB 抓海報、介紹、評分：data/tmdb.json 是總表，data/m/<TMDB 編號>.json 是每部片的介紹，所以手機不用金鑰。
+// 還沒抓到的片才用手機上的金鑰（設定裡可以填，不填也沒關係）直接問 TMDB
+const TM = { data: null, loading: false, at: 0, wait: true, first: null };     // wait：剛打開，總表還沒讀回來；first：等它讀完
+async function loadTmdb() {
+  if (!await loadData(TM, 'tmdb.json', 1800e3, 600e3)) return;
+  TM.wait = false;
+  if (TM.data) applyTmdb();
+  if (state.view === 'film') { patchPosters(); renderWhenIdle(); }
+  else if (!['t-from', 't-to'].includes(document.activeElement?.id)) render();
+  if (!$('#st-sheet').hidden && !['st-th', 'st-lang'].includes(document.activeElement?.id)) renderStSheet();
 }
+// 總表的內容放進各頁原本用的快取（跟手機自己查到的格式一樣），也存在手機裡，下次一打開就有海報
+function applyTmdb() {
+  const { films, box, classics, soon, m } = TM.data, t = Date.now(), put = (to, from, fn) => { for (const k in from) to[k] = fn(from[k]); };
+  put(RT.cache, films, x => x.none ? { none: 1, t } : { id: x.id, v: m[x.id]?.[0] || 0, n: m[x.id]?.[1] || 0, p: x.p, pop: x.pop, g: x.g, ol: x.ol, t });
+  put(BOP.cache ||= load(LS.boPoster, {}), box, x => ({ p: x.p || '', id: x.id || 0, at: t }));
+  put(CLZ.cache ||= load(LS.classic, {}), classics, x => ({ t: x.t || '', p: x.p || '', id: x.id || 0, at: t }));
+  SOON.list = soon.map(x => ({ ...x, cert: x.cert.map(twCert).find(Boolean) || '', ct: t })); SOON.t = t; SOON.error = null;
+  saveRates(); save(LS.boPoster, BOP.cache); save(LS.classic, CLZ.cache); saveSoon();
+}
+// 一部片的介紹：讀抓好的檔案；沒有這部片才用手機上的金鑰問 TMDB
+async function movieInfo(id) {
+  if (TM.wait) await TM.first;
+  const v = TM.data?.m[id];
+  let down = false;
+  if (v || !getKey()) {
+    for (const u of dataUrls(`m/${id}.json`).reverse()) {      // 介紹很少變，先讀跟 App 放在一起的那份；剛加進來的片才需要讀 raw
+      try {
+        const r = await fetch(u);
+        if (!r.ok) continue;
+        const d = await r.json();
+        [d.vote_average, d.vote_count] = v || [0, 0];
+        d.saved = true;
+        return d;
+      } catch { down = true; }
+    }
+  }
+  if (!getKey()) throw new Error(down ? 'NETWORK' : 'NO_INFO');
+  const d = await tmdb(`/movie/${id}`, {
+    append_to_response: 'credits,videos,release_dates',
+    include_video_language: 'zh-TW,zh,en,null',
+  });
+  if (!d.overview) {
+    try { const en = await tmdb(`/movie/${id}`, { language: 'en-US' }); d.overview = en.overview; d.overviewEn = true; } catch {}
+  }
+  return ensureZh(d);
+}
+// 沒有編號可以打開介紹時的說明。known：總表裡有這部片（查過了，TMDB 沒有）
+const noInfo = known => known || getKey() ? 'TMDB 找不到這部片的介紹' : TM.data ? '這部片的介紹還沒整理好' : '電影資料載入不到';
+const noDataHTML = () => `<div class="notice">
+    <h2>${ico('film')} 電影資料載入不到</h2>
+    <p>可能是網路不穩，請稍後再試。</p>
+  </div>`;
 
 /* ===== 詳細頁 ===== */
 let sheetZ = 50;
@@ -194,14 +242,7 @@ async function openDetail(id, push = true) {
   if (push) navPush({ ...navCur(), detail: id, top: 'detail' });
   el.innerHTML = `${sheetBar('')}<div class="spinner" style="margin-top:120px"></div>`;
   try {
-    const d = await tmdb(`/movie/${id}`, {
-      append_to_response: 'credits,videos,release_dates',
-      include_video_language: 'zh-TW,zh,en,null',
-    });
-    if (!d.overview) {
-      try { const en = await tmdb(`/movie/${id}`, { language: 'en-US' }); d.overview = en.overview; d.overviewEn = true; } catch {}
-    }
-    await ensureZh(d);
+    const d = await movieInfo(id);
     if (state.detailId !== id) return;
     toTraditional(d);
     el.innerHTML = detailHTML(d);
@@ -220,22 +261,22 @@ function askTicket() {
   return () => n === askN && NAV.cur === at;
 }
 // 第八區：電影介紹（這一區場次的片 → 用 TMDB 比對到的那部片開介紹頁）
-// fallbackSt：開不出介紹（沒有金鑰、TMDB 找不到）時改開這部片的時刻表，不要點了沒反應
+// fallbackSt：開不出介紹（TMDB 找不到、還沒抓到）時改開這部片的時刻表，不要點了沒反應
 async function openFilmInfo(fid, fallbackSt = false) {
   const f = ST.data?.filmById[fid];
   if (!f) return;
   const fail = msg => { toast(fallbackSt ? `${msg}，改開時刻表` : msg); if (fallbackSt) openShowtimes(fid, true, {}); };
-  if (!getKey()) { fail('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
-  let c = RT.cache[fid];
-  if (!c?.id) {
-    const still = askTicket();
+  const still = askTicket();
+  if (!RT.cache[fid]?.id && TM.wait) { toast('查詢中…'); await TM.first; if (!still()) return; }
+  const known = TM.data?.films[fid];
+  if (!RT.cache[fid]?.id && !known && getKey()) {
     toast('查詢中…');
-    try { c = await tmdbMatch(f); RT.cache[fid] = c; save(LS.rate, RT.cache); }
+    try { RT.cache[fid] = await tmdbMatch(f); saveRates(); }
     catch (e) { if (still()) fail(errText(e)); return; }
     if (!still()) return;
   }
-  if (!c?.id) { fail('TMDB 找不到這部片的介紹'); return; }
-  openDetail(c.id);
+  const id = RT.cache[fid]?.id;
+  if (id) openDetail(id); else fail(noInfo(known));
 }
 
 // TMDB 的中文常混到簡體（類型、演員、角色名）：類型改用自己的繁中對照表，其他文字轉繁體
@@ -292,7 +333,7 @@ function sheetBar(extra) {
     <button class="round-btn" data-action="close-detail" aria-label="返回">‹</button>${extra}</div>`;
 }
 
-// 電影介紹裡的「評分」：TMDB（即時）＋ IMDb、爛番茄、PTT（每天由排程更新）
+// 電影介紹裡的「評分」：TMDB、IMDb、爛番茄、PTT（都由排程更新；用手機上的金鑰查的片，TMDB 是即時的）
 // IMDb／爛番茄還沒分數時：點格子直接開該片的 IMDb 頁、爛番茄搜尋（使用者自己開網頁看）
 function extLinks(fid, title) {
   const x = (fid && XR.data?.films?.[fid]) || {};
@@ -362,9 +403,9 @@ function ratingsBoxHTML(d, stFilm) {
   const fresh = stFilm && isNewRelease(stFilm.id);
   if (!stFilm && d.imdb_id) links.imdb = `https://www.imdb.com/title/${d.imdb_id}/`;
   const linkOf = { IMDb: links.imdb, 爛番茄: links.rt, Metacritic: links.mc };
-  const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB 為即時資料。</p>`
+  const upd = src === 'cl' ? `<p class="hint">IMDb、爛番茄、Metacritic 來自歷史經典榜，約兩週更新一次（${fmtUpd(CL.data.updated)}）；TMDB ${d.saved ? '約每月更新' : '為即時資料'}。</p>`
     : src === 'imdb' ? `<p class="hint">IMDb 分數來自 IMDb 官方資料，每天更新（${fmtUpd(IMT.data.updated)}）。這部片${areaName()}目前沒有場次，所以沒有追蹤爛番茄、Metacritic、PTT，空格可以點開該網站查看。</p>`
-    : XR.data && src ? `<p class="hint">IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）；TMDB 為即時資料。</p>` : '';
+    : XR.data && src ? `<p class="hint">${d.saved ? 'TMDB、' : ''}IMDb、爛番茄、Metacritic、PTT 每 6 小時更新一次（${fmtUpd(XR.data.updated)}）${d.saved ? '' : '；TMDB 為即時資料'}。</p>` : '';
   RBOX.cards = cards;
   return `<div class="h2">評分</div>
     <div class="rate-grid">${cards.map(([k, v, cls, sub]) => cls === 'na' && linkOf[k]
@@ -466,7 +507,7 @@ function detailHTML(d) {
 
 
 /* ----- 分享圖卡：把電影介紹畫成一張圖，用系統的分享選單傳出去 ----- */
-// 對方沒有 TMDB 金鑰，傳連結打開看不到內容，所以傳圖。
+// 傳圖：對方在聊天裡直接看得到，不用打開 App。
 // 打開介紹頁後先在背景畫好，按分享就能馬上叫出選單（iPhone 規定要在點下去的當下叫）
 // 這部片在這一區有場次時，先選要放哪幾間影城、哪種廳（全放會長到看不清楚）；選過的會記住，下次直接打勾
 const SC = { info: null, key: '', blob: null, timer: 0, busy: false, date: null, wish: {}, sel: {}, selKey: '', saved: load(LS.share, {}), img: new Map() };
@@ -1579,7 +1620,7 @@ function shelf(title, cards, sub = '') {
 function renderFilmView() {
   const wait = needData();
   if (wait) return wait;
-  if (getKey()) ensureRatings();
+  ensureRatings();
   ensureDate();
   const dates = stDates();
   const upd = new Date(ST.data.updated);
@@ -1587,7 +1628,7 @@ function renderFilmView() {
       ${dateChips(dates)}
       <p class="hint" style="margin:2px 4px 10px">${areaName()} ${new Set(upcoming().map(s => s.t)).size} 間影城有場次 · 更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)}
         · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button>
-        ${getKey() ? `<span id="poster-prog">${RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : ''}</span>` : ' · <button class="linkbtn" data-action="open-settings">設定 TMDB 金鑰顯示海報</button>'}</p>
+        <span id="poster-prog">${RT.running ? ` · 海報載入中 ${RT.done}/${RT.total}` : ''}</span></p>
       ${ST.date ? coverageHint(ST.date) : ''}
     </div>`;
 
@@ -1859,7 +1900,7 @@ function laterFilms() {
     })
     .sort((a, b) => a.d.localeCompare(b.d) || b.n - a.n);
 }
-// 台灣還沒上映的片（TMDB，台灣院線上映日期）：明天起到三個月後的月底，一天抓一次，存在手機裡
+// 台灣還沒上映的片（TMDB，台灣院線上映日期）：明天起到三個月後的月底。總表裡就有（applyTmdb），總表讀不到才用手機上的金鑰抓，一天一次
 const SOON = { list: null, t: 0, loading: false, error: null, ...load(LS.soon, {}) };
 const s2t = x => (window.S2T || (y => y))(x);
 function soonEnd() {   // 三個月後那個月的最後一天（每個月份都是完整的）
@@ -1867,7 +1908,7 @@ function soonEnd() {   // 三個月後那個月的最後一天（每個月份都
   return ymd(new Date(n.getFullYear(), n.getMonth() + 4, 0));
 }
 async function loadSoon() {
-  if (SOON.loading || resting(SOON) || (SOON.list && Date.now() - SOON.t < 86400e3)) return;
+  if (SOON.loading || TM.wait || !getKey() || resting(SOON) || (SOON.list && Date.now() - SOON.t < 86400e3)) return;
   SOON.loading = true; SOON.error = null;
   try {
     const t = today(), end = soonEnd();
@@ -1930,6 +1971,7 @@ const twRelease = d => { const r = twReleases(d); return (r.find(x => x.type ===
 // 片長、台灣分級、IMDb 編號：只查畫面上這個月份的片（一次 6 部），一部一天查一次
 const soonAsked = new Set();
 async function enrichSoon(list) {
+  if (TM.wait || !getKey()) return;
   const todo = list.filter(m => !soonAsked.has(m.id) && !(Date.now() - m.ct < 20 * 3600e3));
   if (!todo.length) return;
   todo.forEach(m => soonAsked.add(m.id));
@@ -1971,7 +2013,8 @@ function renderSoonView() {
   if (wait) return wait;
   const wd = '日一二三四五六';
   const fmt = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}（${wd[x.getDay()]}）`; };
-  const tab = state.soonTab || (getKey() ? 'tw' : 'tc');
+  const none = !SOON.list && !TM.wait && !getKey();      // 清單讀不到，也沒有金鑰可以自己抓
+  const tab = state.soonTab || (none ? 'tc' : 'tw');
   const seg = `<div class="seg">${[['tw', '台灣即將上映'], ['tc', `${areaName()}之後才有場次`]].map(([v, t]) => `<button class="${tab === v ? 'on' : ''}" data-action="soon-tab" data-v="${v}">${t}</button>`).join('')}</div>`;
   // 每一部：{ d 日期, html 海報卡 }
   let items = [], body = '', hint;
@@ -1980,8 +2023,8 @@ function renderSoonView() {
     items = laterFilms().map(x => ({ d: x.d, html: () => posterCard(filmSummary(x.f.id, ST.data.shows.filter(s => s.f === x.f.id && s.d === x.d)), { dateNote: `<b class="score">${fmt(x.d)}起</b> · ${x.ths} 間` }) }));
     if (!items.length) body = '<div class="empty">目前沒有之後才開始的場次</div>';
     hint = `來自${areaName()}各影城已公布的場次，點了看場次。`;
-  } else if (!getKey()) {
-    body = '<p class="hint">設定 TMDB 金鑰後，這裡會列出台灣還沒上映、還沒開賣的片。 <button class="linkbtn" data-action="open-settings">設定</button></p>';
+  } else if (none) {
+    body = '<p class="hint">台灣即將上映的清單載入不到，請稍後再試。</p>';
   } else {
     ensureRatings();
     loadSoon();
@@ -2006,7 +2049,7 @@ function renderSoonView() {
 }
 
 /* ----- 第五區：找好評 ----- */
-// 這一區場次的片名 → TMDB 搜尋，取評分；結果存在手機裡，3 天更新一次
+// 這一區的片 → TMDB 海報、評分。總表裡就有（applyTmdb）；總表沒有的片才用手機上的金鑰搜尋片名，3 天更新一次
 const RT = { cache: load(LS.rate, {}), running: false, done: 0, total: 0, error: null };
 const RATE_TTL = 3 * 86400e3, NONE_TTL = 86400e3;
 function rateOf(fid) {
@@ -2027,8 +2070,12 @@ async function tmdbMatch(f) {
     || rs.find(r => normTitle(r.original_title) === n) || rs.find(recent) || rs[0];
   return r ? { id: r.id, v: r.vote_average || 0, n: r.vote_count || 0, p: r.poster_path || '', pop: r.popularity || 0, g: r.genre_ids || [], ol: r.original_language || '', t: Date.now() } : { none: 1, t: Date.now() };
 }
+function saveRates() {
+  for (const k in RT.cache) if (Date.now() - RT.cache[k].t > 60 * 86400e3) delete RT.cache[k];   // 早就下檔的片
+  save(LS.rate, RT.cache);
+}
 async function ensureRatings() {
-  if (RT.running || resting(RT) || !ST.data || !getKey()) return;
+  if (RT.running || TM.wait || resting(RT) || !ST.data || !getKey()) return;
   const data = ST.data;
   const fids = [...new Set(upcoming().map(s => s.f))].filter(fid => !rateOf(fid));
   if (!fids.length) return;
@@ -2045,8 +2092,7 @@ async function ensureRatings() {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  for (const k in RT.cache) if (Date.now() - RT.cache[k].t > 60 * 86400e3) delete RT.cache[k];   // 早就下檔的片
-  save(LS.rate, RT.cache);
+  saveRates();
   RT.running = false;
   if (state.view === 'film') renderWhenIdle();
   else if (['rating', 'hot', 'home', 'soon'].includes(state.view)) render();
@@ -2095,7 +2141,7 @@ async function loadBoxOffice() {
 }
 const mcClass = v => v >= 61 ? 'mc good' : v >= 40 ? 'mc mid' : 'mc bad';   // Metacritic 慣用的綠／黃／紅
 // 「下一場」獨立一格：點了開時刻表
-// 票房榜上這一區沒在演的片：用片名＋上映年份到 TMDB 找海報（存起來，下次不用再查）
+// 票房榜上這一區沒在演的片：海報在總表裡；總表沒有的才用手機上的金鑰，以片名＋上映年份到 TMDB 找（存起來，下次不用再查）
 const BOP = { cache: null, queue: [], pending: new Set(), running: false };
 function boPosterOf(f) {
   if (f.tc && RT.cache[f.tc.fid]?.p) return RT.cache[f.tc.fid].p;
@@ -2103,7 +2149,7 @@ function boPosterOf(f) {
   const k = `${f.name}|${f.release}`;
   const c = BOP.cache[k];
   if (c?.p || (c && Date.now() - c.at < MISS_TTL)) return c.p;   // 舊版只存海報字串：重查一次，順便拿到 TMDB 編號
-  if (getKey() && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
+  if (getKey() && !TM.wait && !BOP.pending.has(k)) { BOP.pending.add(k); BOP.queue.push({ k, f }); }
   return '';
 }
 async function boSearch(f) {
@@ -2120,17 +2166,17 @@ async function openBoInfo(k) {
   BOP.cache ||= load(LS.boPoster, {});
   const f = BO.data?.films.find(x => `${x.name}|${x.release}` === k);
   if (!f) return;
-  if (!getKey()) { toast('電影介紹需要 TMDB 金鑰，請到設定填入'); return; }
-  let c = BOP.cache[k];
-  if (!c?.id) {
-    const still = askTicket();
+  const still = askTicket();
+  if (!BOP.cache[k]?.id && TM.wait) { toast('查詢中…'); await TM.first; if (!still()) return; }
+  const known = TM.data?.box[k];
+  if (!BOP.cache[k]?.id && !known && getKey()) {
     toast('查詢中…');
-    try { c = BOP.cache[k] = await boSearch(f); save(LS.boPoster, BOP.cache); }
+    try { BOP.cache[k] = await boSearch(f); save(LS.boPoster, BOP.cache); }
     catch (e) { if (still()) toast(errText(e)); return; }
     if (!still()) return;
   }
-  if (!c?.id) { toast('TMDB 找不到這部片的介紹'); return; }
-  openDetail(c.id);
+  const id = BOP.cache[k]?.id;
+  if (id) openDetail(id); else toast(noInfo(known));
 }
 async function runBoPosters() {
   if (BOP.running || !BOP.queue.length || resting(BOP)) return;
@@ -2223,13 +2269,13 @@ const CL = { data: null, loading: false, at: 0 };
 async function loadClassics() {
   if (await loadData(CL, 'classics.json', 6 * 3600e3, 3600e3) && state.view === 'rating' && state.rateTab === 'classic') render();
 }
-// 中文片名、TMDB 海報與編號：用 IMDb 編號到 TMDB 查一次，存在手機裡
+// 中文片名、TMDB 海報與編號：總表裡就有；總表沒有的才用手機上的金鑰，以 IMDb 編號到 TMDB 查（存在手機裡）
 const CLZ = { cache: null, queue: [], pending: new Set(), running: false };
 function clInfoOf(f) {
   CLZ.cache ||= load(LS.classic, {});
   const c = CLZ.cache[f.id];
   if (c?.id || (c && Date.now() - c.at < MISS_TTL)) return c;
-  if (getKey() && !CLZ.pending.has(f.id)) { CLZ.pending.add(f.id); CLZ.queue.push(f.id); }
+  if (getKey() && !TM.wait && !CLZ.pending.has(f.id)) { CLZ.pending.add(f.id); CLZ.queue.push(f.id); }
   return null;
 }
 async function clFind(tt) {
@@ -2261,18 +2307,21 @@ async function openClassic(tt) {
   const f = CL.data?.films.find(x => x.id === tt);
   if (!f) return;
   CLZ.cache ||= load(LS.classic, {});
-  let c = CLZ.cache[tt];
-  if (!getKey()) { window.open(`https://www.imdb.com/title/${tt}/`, '_blank', 'noopener'); return; }
-  if (!c?.id) {
-    const still = askTicket();
-    toast('查詢中…');
-    try { c = CLZ.cache[tt] = await clFind(tt); save(LS.classic, CLZ.cache); }
+  const still = askTicket();
+  let late = false;                 // 查過才開網頁：iPhone 會擋掉不是手指直接觸發的新視窗
+  if (!CLZ.cache[tt]?.id && TM.wait) { late = true; toast('查詢中…'); await TM.first; if (!still()) return; }
+  if (!CLZ.cache[tt]?.id && !TM.data?.classics[tt] && getKey()) {
+    late = true; toast('查詢中…');
+    try { CLZ.cache[tt] = await clFind(tt); save(LS.classic, CLZ.cache); }
     catch (e) { if (still()) toast(errText(e)); return; }
     if (!still()) return;
   }
-  // 查完才開網頁：iPhone 會擋掉不是手指直接觸發的新視窗，擋掉就在原頁開
-  if (!c?.id) { const u = `https://www.imdb.com/title/${tt}/`; const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u; return; }
-  openDetail(c.id);
+  const id = CLZ.cache[tt]?.id;
+  if (id) { openDetail(id); return; }
+  const u = `https://www.imdb.com/title/${tt}/`;     // TMDB 沒有的開 IMDb；新視窗被擋掉就在原頁開
+  if (!late) { window.open(u, '_blank', 'noopener'); return; }
+  const w = window.open(u, '_blank');
+  if (w) w.opener = null; else location.href = u;
 }
 const CL_DECADES = [['all', '全部'], ['2020', '2020 年代'], ['2010', '2010 年代'], ['2000', '2000 年代'], ['1990', '1990 年代'], ['old', '更早']];
 function renderClassics() {
@@ -2321,7 +2370,7 @@ function renderClassics() {
   const busy = CLZ.running && CLZ.queue.length ? `<p class="hint">正在查中文片名與海報… 剩 ${CLZ.queue.length} 部</p>` : '';
   return `${chips}${busy}
     ${list.length ? `<div class="rate-list">${list.map(row).join('')}</div>` : '<div class="empty">沒有符合的電影</div>'}${(setTimeout(runClassicInfo), '')}
-    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。約兩週更新一次（${fmtUpd(CL.data.updated)}）。${getKey() ? '' : '中文片名需要 TMDB 金鑰，沒有金鑰顯示英文片名，點了開 IMDb 頁面。'}${areaName()}有在重映的會顯示下一場。</p>
+    <p class="hint">IMDb 史上評分最高的 250 部電影（評分人數 ${num(CL.data.minVotes || 25000)} 人以上），排名用加權分數，跟 IMDb Top 250 的做法一樣：評分人數少的片會往平均拉，避免少數人灌高分，所以偶爾分數高的反而排後面。約兩週更新一次（${fmtUpd(CL.data.updated)}）。${areaName()}有在重映的會顯示下一場。</p>
     <p class="credit">評分資料來自 IMDb 官方資料集（個人非商業用途）、爛番茄與 Metacritic（OMDb）；中文片名與海報來自 TMDB。</p>`;
 }
 const MIN_VOTES = 10, PTT_MIN = 5;
@@ -2342,10 +2391,10 @@ function renderRatingView() {
 }
 function renderRatingList() {
   loadExtraRatings();
-  if (!getKey() && !XR.data) return XR.loading ? '<div class="spinner"></div>' : noKeyHTML();
+  if (!XR.data && !TM.data && !getKey()) return XR.loading || TM.wait ? '<div class="spinner"></div>' : noDataHTML();
   const wait = needData();
   if (wait) return wait;
-  if (getKey()) ensureRatings();
+  ensureRatings();
   const up = upcoming();
   const films = [...new Set(up.map(s => s.f))].map(fid => ({ f: ST.data.filmById[fid], r: rateOf(fid), sc: scoresOf(fid), next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size }));
   // IMDb 和 TMDB 都是 10 分制：有 IMDb 用 IMDb，沒有就用 TMDB
@@ -2414,9 +2463,9 @@ function renderHotView() {
   let note = `依${areaName()}各影城未來 7 天排了幾場排序。影城通常會幫熱門片排比較多場、開比較大的廳。`;
   let extra = '';
   if (byTmdb) {
-    if (!getKey()) return chipsHot() + noKeyHTML();
     ensureRatings();
     const withPop = list.filter(g => rateOf(g.f.id)?.pop);
+    if (!withPop.length && !TM.data && !getKey()) return chipsHot() + (TM.wait ? '<div class="spinner"></div>' : noDataHTML());
     const missing = list.length - withPop.length;
     list = withPop.sort((a, b) => rateOf(b.f.id).pop - rateOf(a.f.id).pop);
     note = 'TMDB 熱門度：依全球使用者在 TMDB 上的瀏覽、搜尋、收藏、評分等活躍度計算，每天更新。';
@@ -2470,12 +2519,13 @@ function openSettings(push = true) {
       <button class="btn" style="background:none;color:var(--blue);padding:8px" data-action="close-settings">完成</button>
     </div>
     <div class="sheet-body">
-      <div class="section-label">TMDB 金鑰</div>
+      <div class="section-label">TMDB 金鑰${TM.data ? '（可以不填）' : ''}</div>
       <form class="form" id="key-form">
         <input class="input" id="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="貼上 API 金鑰或讀取存取權杖" value="${esc(key)}">
         <button class="btn block" type="submit">儲存並測試</button>
       </form>
+      ${TM.data ? '<p class="hint">海報、介紹、評分都已經由 GitHub 定時抓好，不填也能用。填了自己的金鑰，剛公布、還沒抓到的片會直接去 TMDB 查。</p>' : ''}
       <p class="hint">
         1. 到 <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> 免費註冊<br>
         2. 登入後到 <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">設定 → API</a> 申請（用途選個人、非商業）<br>
@@ -2493,8 +2543,9 @@ function openSettings(push = true) {
 
       <div class="section-label">資料</div>
       <div class="list">
-        <button class="row" style="width:100%;text-align:left" data-action="clear-rate"><span class="t grow">重新比對 TMDB 評分</span></button>
+        <button class="row" style="width:100%;text-align:left" data-action="clear-rate"><span class="t grow">重新載入海報和評分</span></button>
       </div>
+      ${TM.data ? `<p class="hint">海報、介紹、TMDB 評分每兩小時更新一次（${fmtUpd(TM.data.updated)}）</p>` : ''}
 
       <p class="credit">電影查詢 · 個人使用<br>電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </div>`;
@@ -2589,11 +2640,16 @@ function loadQrLib() {
 async function renderShareBox() {
   const box = $('#sync-box');
   if (!box) return;
+  const home = location.origin + location.pathname, empty = !getKey();
   const code = makeSetupCode();
-  const link = setupLink(code);
-  const empty = !getKey();
+  const link = empty ? home : setupLink(code);
+  const copyHome = `<button class="btn secondary" data-action="copy" data-text="${esc(home)}">複製網址</button>`;
+  if (empty && !TM.data) { box.innerHTML = '<div class="sync-panel"><p class="hint">還沒設定 TMDB 金鑰，沒有可以分享的設定。</p></div>'; return; }
   box.innerHTML = `<div class="sync-panel">
-      ${empty ? '<p class="hint">還沒設定 TMDB 金鑰，沒有可以分享的設定。</p>' : `
+      ${empty ? `
+      <div class="qr" id="qr"><div class="spinner" style="margin:60px auto"></div></div>
+      <p class="hint" style="text-align:center">另一支手機用相機掃描就能打開，不用做任何設定</p>
+      <div class="sync-btns">${copyHome}</div>` : `
       <div class="qr" id="qr"><div class="spinner" style="margin:60px auto"></div></div>
       <p class="hint" style="text-align:center">另一支手機用相機掃描，會用 Safari 開啟並匯入 TMDB 金鑰</p>
       <div class="sync-btns">
@@ -2604,9 +2660,11 @@ async function renderShareBox() {
       <p class="hint">
         <b>已經把 App 加到主畫面的手機：</b>主畫面 App 和 Safari 的資料是分開的，請複製「設定碼」，在那支手機的 App 裡打開設定 →「從其他手機匯入」貼上。<br>
         ${ico('alert')} 內含你的 TMDB 金鑰，只傳給自己或信任的人。
-      </p>`}
+      </p>
+      ${TM.data ? `<p class="hint"><b>要給朋友用：</b>傳網址就好，不用設定，也不用給金鑰。</p>
+      <div class="sync-btns">${copyHome}</div>` : ''}`}
     </div>`;
-  if (!empty && link.length <= QR_MAX) {
+  if (link.length <= QR_MAX) {
     try {
       await loadQrLib();
       const qr = window.qrcode(0, 'L');
@@ -2686,7 +2744,7 @@ document.addEventListener('click', e => {
   else if (act === 'st-date') { ST.date = a.dataset.date; renderStSheet(); }
   else if (act === 'st-ver') { ST.ver = a.dataset.ver; renderStSheet(); }
   else if (act === 'st-started') { ST.showStarted = !ST.showStarted; renderStSheet(); }
-  else if (act === 'st-reload') loadShowtimes(true);
+  else if (act === 'st-reload') { loadShowtimes(true); TM.at = 0; loadTmdb(); }
   else if (act === 'slot') { state.slot = a.dataset.slot; render(); }
   else if (act === 'hall') {
     const k = a.dataset.hall, hs = state.halls || [];
@@ -2718,7 +2776,8 @@ document.addEventListener('click', e => {
   } else if (act === 'share-link') {
     navigator.share({ title: '電影查詢設定', text: '打開連結匯入電影查詢的設定', url: a.dataset.text }).catch(() => {});
   } else if (act === 'clear-rate') {
-    RT.cache = {}; RT.errT = 0; save(LS.rate, {}); toast('已清除，下次打開「選好評」會重新比對');
+    RT.cache = {}; RT.errT = 0; if (TM.data) applyTmdb(); else save(LS.rate, {});
+    TM.at = 0; loadTmdb(); toast('重新載入中…');
   }
 });
 
@@ -2909,7 +2968,7 @@ function applyNav(st) {
 // 每分鐘更新「已開演」「幾分鐘後」
 setInterval(() => {
   if (ST.error) loadShowtimes();          // 上次沒抓到：自己再試
-  loadExtraRatings();
+  loadExtraRatings(); loadTmdb();
   if (!$('#st-sheet').hidden) { if (!['st-th', 'st-lang'].includes(document.activeElement?.id)) renderStSheet(); }   // 正在選影城、語言時不要重畫，選單會被關掉
   else if (state.view === 'film') { if (document.activeElement?.id !== 'st-q') renderWhenIdle(); }
   else if (!['t-from', 't-to'].includes(document.activeElement?.id)) render();
@@ -2930,6 +2989,7 @@ edgeGuard();
 render();
 loadShowtimes();
 loadExtraRatings();
+TM.first = loadTmdb().catch(() => {});
 setTimeout(() => { for (const k in AREAS) { new Image().src = `assets/3d/area-${k}.webp`; cityLayer(k); } }, 2500);   // 先抓好區域圖示和街景，第一次打開選單、換區域就看得到
 addEventListener('online', () => { if (ST.error) loadShowtimes(); });
 // 從背景回到前景時，資料超過 30 分鐘就重新抓
