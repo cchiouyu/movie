@@ -944,7 +944,23 @@ body.at-home main { padding-bottom: var(--cityh); position: relative; z-index: 1
 #edge-guard { position: fixed; right: 0; top: 0; bottom: calc(0px - var(--vgap, 0px)); width: 24px; z-index: 890; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 #edge-guard[hidden] { display: none; }
 .pet { position: absolute; z-index: 2; pointer-events: none; }
-.pet-shiba { right: 13%; top: 0; transform: translateY(-80.8%); height: clamp(28px, 6.92%, 47.6px); }
+.pet-shiba { right: 13%; top: 0; transform: translateY(-80.8%); height: clamp(28px, 6.92%, 47.6px); aspect-ratio: 330/346; }
+.pet img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 點了才用的分層圖：畫布比整張圖寬一點（舉手要有空間）。pet-clip 是卡片上緣以上，身體縮下去就被卡片遮住；pet-low 是垂在卡片前面的手 */
+.pet-mv { position: absolute; top: 0; bottom: 0; left: -7.366%; width: 114.286%; visibility: hidden; }
+.pet.act .pet-mv { visibility: visible; } .pet.act .pet-0 { visibility: hidden; }
+.pet-clip { position: absolute; left: -60%; right: -60%; top: -60%; bottom: 19.16%; overflow: hidden; }
+.pet-in { position: absolute; left: 27.27%; width: 45.45%; bottom: -13.604%; aspect-ratio: 512/470.2; transform-origin: 50% 80.8%; }
+.pet-low { position: absolute; inset: 0; clip-path: inset(79.6% 0 0 0); }
+.pet-hd { position: absolute; inset: 0; transform-origin: 50% 66%; }
+.pet .pet-h1 { opacity: 0; }
+.pet .pet-arm { transform-origin: 34.4% 72.7%; }
+.pet:not(.wave) .pet-b1, .pet:not(.wave) .pet-arm, .pet.wave .pet-b2 { display: none; }
+.pet-bub { position: absolute; right: 88%; top: 4%; padding: 4px 8px; border-radius: 14px; background: #fff; color: #0c0c0d; font-size: 14px; font-weight: 700; line-height: 1.25; white-space: nowrap; opacity: 0; transform-origin: 105% 85%; box-shadow: 0 2px 8px rgba(20,20,30,.12); }
+.pet-bub::after { content: ''; position: absolute; right: -4px; bottom: 4px; border: 4px solid transparent; border-left: 7px solid #fff; border-right: 0; transform: rotate(22deg); }
+.pet-ht { position: absolute; left: 42%; top: 2%; width: 17%; aspect-ratio: 1; opacity: 0; background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ee6f78' d='M12 21S2.5 15.2 2.5 8.6C2.5 5.5 4.9 3.2 7.8 3.2c1.8 0 3.3.9 4.2 2.4.9-1.5 2.4-2.4 4.2-2.4 2.9 0 5.3 2.3 5.3 5.4C21.5 15.2 12 21 12 21z'/%3E%3C/svg%3E"); }
+.pet-tap { position: absolute; inset: -14% -3% 0 -20%; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+@media (max-width: 360px) { .pet-tap { top: 0; } .pet-bub { font-size: 12px; padding: 3px 7px; } }
 /* 「場次更新於…重新整理…版本號」放在畫面最底下（街景的地面上），避開 iPhone 底部的橫條 */
 body.at-home main > .hint:last-child { position: absolute; left: 14px; right: 14px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 12px)); margin: 0; color: #55555e; }
 html[data-area="tainan"] body.at-home main > .hint:last-child { color: #2f2a45; }   /* 夜市的地面比較暗 */

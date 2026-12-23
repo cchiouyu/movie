@@ -129,7 +129,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.63.2';
+const APP_VERSION = '1.64.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1439,9 +1439,44 @@ function renderHome() {
     T('soon', `${txt('soon')}<span class="h-stub">${pic('clapper')}</span>`),
   ].join('');
   const upd = ST.data ? new Date(ST.data.updated) : null;
-  return `<div class="hgrid">${tiles}<img class="pet pet-shiba" src="assets/3d/pet-shiba.webp" alt=""></div>
+  return `<div class="hgrid">${tiles}${petHTML()}</div>
     ${ST.error && !ST.data ? '<p class="hint" style="color:var(--red)">場次資料無法載入</p>' : ''}
     ${upd ? `<p class="hint" style="text-align:center">場次更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)} · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button> · v${APP_VERSION}</p>` : `<p class="hint" style="text-align:center">v${APP_VERSION}</p>`}`;
+}
+
+/* 首頁的柴犬：平常是一整張圖，點了換成分層圖（頭、身體、手）動一下，動完換回來；三種反應輪流 */
+const petHTML = () => { const i = (c, n) => `<img class="${c}" src="assets/3d/pet-${n}.webp" alt="">`;
+  return `<div class="pet pet-shiba">${i('pet-0', 'shiba')}<div class="pet-mv" aria-hidden="true"><div class="pet-clip"><div class="pet-in">${i('pet-arm', 'arm')}${i('pet-b2', 'body2')}${i('pet-b1', 'body1')}<div class="pet-hd">${i('pet-h0', 'head')}${i('pet-h1', 'headop')}</div></div></div><div class="pet-low">${i('pet-b2', 'body2')}${i('pet-b1', 'body1')}</div><span class="pet-bub">汪！</span><i class="pet-ht a"></i><i class="pet-ht b"></i><i class="pet-ht c"></i></div><button class="pet-tap" data-action="pet" aria-label="柴犬"></button></div>`; };
+let petN = 0;
+async function petPlay(pet) {
+  if (!pet || pet.classList.contains('act')) return;
+  const run = pet._run = {};
+  try { await Promise.all([...pet.querySelectorAll('.pet-mv img')].map(i => i.decode())); } catch { return; }   // 圖還沒載好（沒網路）就先不動
+  if (pet._run !== run || !pet.isConnected) return;
+  pet.getAnimations({ subtree: true }).forEach(a => a.cancel());
+  const kind = petN++ % 3, out = [], D = [1700, 2500, 2100][kind];
+  const go = (s, kf) => out.push(pet.querySelector(s).animate(kf.map(([offset, k, easing = 'ease-in-out']) => ({ offset, easing, ...k })), D));
+  const T = (y, r = 0, sx = 1, sy = 1, x = 0) => ({ transform: `translate(${x}%, ${y}%) rotate(${r}deg) scale(${sx}, ${sy})` });
+  const eyes = spans => [['.pet-h1', 1], ['.pet-h0', 0]].forEach(([s, v]) => go(s, [[0, { opacity: 1 - v }, 'step-end'], ...spans.flatMap(([a, b]) => [[a, { opacity: v }, 'step-end'], [b, { opacity: 1 - v }, 'step-end']]), [1, { opacity: 1 - v }]]));   // 睜眼的時段
+  pet.classList.toggle('wave', kind === 2);
+  pet.classList.add('act');
+  if (kind === 0) {           // 愣一下，「汪！」兩聲，頭左右歪
+    const b = (s, r = 0) => ({ opacity: s ? 1 : 0, transform: `scale(${s || .2}) rotate(${r}deg)` });
+    eyes([[.03, .22], [.36, .5]]);
+    go('.pet-hd', [[0, T(0)], [.06, T(4, 0, 1.03, .95)], [.14, T(-5, 0, .98, 1.03)], [.22, T(0)], [.27, T(-5, -11, 1.02, 1.02, -1)], [.36, T(0, -13, 1, 1, -1)], [.48, T(0, -13, 1, 1, -1)], [.55, T(-5, 11, 1.02, 1.02, 1)], [.63, T(0, 13, 1, 1, 1)], [.8, T(0, 13, 1, 1, 1)], [.9, T(-1, -2)], [1, T(0)]]);
+    go('.pet-bub', [[0, b(0)], [.22, b(0)], [.29, b(1.15, -6)], [.35, b(1, -4)], [.46, b(1, -4)], [.52, b(.82)], [.58, b(1.2, 5)], [.64, b(1, 3)], [.82, b(1, 3)], [.9, b(0)], [1, b(0)]]);
+  } else if (kind === 1) {    // 躲貓貓：縮到卡片後面只剩兩隻手，探頭左右看，再蹦出來
+    const down = 'cubic-bezier(.6,0,.9,.6)', pop = 'cubic-bezier(.2,.7,.3,1)';
+    eyes([[.02, .74]]);
+    go('.pet-in', [[0, T(0)], [.05, T(0, 0, .97, 1.1)], [.1, T(0, 0, .97, 1.1), down], [.19, T(86)], [.34, T(86), pop], [.42, T(41)], [.48, T(41)], [.53, T(41, 0, 1, 1, -7)], [.59, T(41, 0, 1, 1, -7)], [.64, T(41, 0, 1, 1, 7)], [.7, T(41, 0, 1, 1, 7)], [.74, T(48), pop], [.8, T(0, 0, .95, 1.14)], [.87, T(0, 0, 1.04, .94)], [.93, T(0, 0, .99, 1.03)], [1, T(0)]]);
+  } else {                    // 舉起一隻手揮三下，頭上冒愛心
+    const h = (o, v, k, z, x, q) => ({ opacity: o, transform: `translate(${x * k}%, ${v}%) scale(${z}) rotate(${q}deg)` });
+    go('.pet-arm', [[0, -62], [.1, 8], [.2, -16], [.31, 10], [.42, -16], [.53, 10], [.64, -16], [.75, 6], [.88, 4], [1, -62]].map(([t, r]) => [t, T(0, r)]));
+    go('.pet-hd', [[0, T(0)], [.1, T(-3, 5)], [.31, T(0, 8)], [.42, T(-3, 5)], [.53, T(0, 8)], [.64, T(-3, 5)], [.85, T(0, 6)], [1, T(0)]]);
+    [['a', .08, -34, -8], ['b', .24, 30, 8], ['c', .4, -6, -4]].forEach(([s, t, x, q]) => go('.pet-ht.' + s, [[0, h(0, 0, 0, .2, x, q)], [t, h(0, 0, 0, .2, x, q)], [t + .08, h(1, -60, .5, 1.15, x, q), 'ease-out'], [t + .32, h(1, -190, 1.6, 1, x, q), 'ease-out'], [t + .44, h(0, -250, 2, .9, x, q)], [1, h(0, -250, 2, .9, x, q)]]));
+  }
+  await Promise.allSettled(out.map(a => a.finished));
+  if (pet._run === run) pet.classList.remove('act', 'wave');
 }
 
 // 日期列（只列出有場次的日期）
@@ -2651,6 +2686,7 @@ document.addEventListener('click', e => {
   if (a.classList.contains('chip')) { const k = Object.keys(a.dataset).find(x => x !== 'action'); lastChip = { act, k, v: k ? a.dataset[k] : undefined }; }
   else lastChip = null;
   if (act === 'go') goView(a.dataset.view);
+  else if (act === 'pet') petPlay(a.closest('.pet'));
   else if (act === 'area-open') openArea();
   else if (act === 'area-close') backArea();
   else if (act === 'area-pick') pickArea(a.dataset.area);
