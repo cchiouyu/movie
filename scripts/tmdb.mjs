@@ -128,8 +128,8 @@ function trim(d) {
 /* ---------- 讀現有的資料 ---------- */
 const prev = await json('tmdb.json', { films: {}, box: {}, classics: {}, soon: [], m: {} });
 const ratings = (await json('ratings.json', { films: {} })).films;
-const showing = new Map();
-for (const a of ['taipei', 'taichung', 'tainan']) for (const f of (await json(`${a}.json`, { films: [] })).films) if (!showing.has(f.id)) showing.set(f.id, f.title);
+const showing = new Map(), lens = [];               // lens：各區影城寫的片長
+for (const a of ['taipei', 'taichung', 'tainan']) for (const f of (await json(`${a}.json`, { films: [] })).films) { if (!showing.has(f.id)) showing.set(f.id, f.title); lens.push([f.id, f.runtime || 0]); }
 if (!showing.size) throw new Error('讀不到場次資料，不覆寫舊的電影資料');
 const boxList = (await json('boxoffice.json', { films: [] })).films, clList = (await json('classics.json', { films: [] })).films;
 const imdbOf = fid => ratings[fid]?.imdb?.id || ratings[fid]?.info?.imdb || '';
@@ -239,6 +239,14 @@ await each([...every].filter(([id, n]) => !info.has(id) || !prev.m[id] || due(id
   info.set(id, x);
 });
 
+/* ---------- 片長 ---------- */
+// 影城寫的最準（TMDB 常差個十幾分鐘），App 直接用。影城沒寫、或只先填 100 分（跟 TMDB 差很多）的才補：別區影城寫的優先，都沒有才用 TMDB 的
+const sure = fid => films[fid]?.id && !films[fid].w ? info.get(films[fid].id) : null;
+const lenOk = (d, min) => min > 0 && !(min === 100 && d.runtime && Math.abs(d.runtime - 100) > 20);
+const byHall = new Map(), rt = new Map();
+for (const [fid, min] of lens) { const d = sure(fid); if (d && lenOk(d, min)) byHall.set(d.id, min); }
+for (const [fid, min] of lens) { const d = sure(fid), r = d && !lenOk(d, min) ? byHall.get(d.id) || d.runtime : 0; if (r >= 30 && r < 400) rt.set(fid, r); }
+
 /* ---------- 總表 ---------- */
 const m = {}, day = Math.floor(Date.now() / 86400e3);
 for (const id of every.keys()) if (info.has(id)) { const x = num.get(id), o = prev.m[id]; m[id] = x ? [x.v, x.n] : o ? o.slice(0, 2) : [0, 0]; }
@@ -251,13 +259,13 @@ function pack(list, old, fn) {
   for (const k of Object.keys(list).sort()) {
     const x = list[k], d = info.get(x.id);
     if (x.none) out[k] = { none: 1 };
-    else if (d) out[k] = { id: x.id, ...fn(d, old[k]), ...(x.w ? { w: 1 } : {}) };   // w：片名不完全一樣，之後會再比對
+    else if (d) out[k] = { id: x.id, ...fn(d, old[k], k), ...(x.w ? { w: 1 } : {}) };   // w：片名不完全一樣，之後會再比對
     else if (m[old[k]?.id]) out[k] = old[k];                                         // 介紹這次沒抓到：先用上次的，上次也沒有就先不列，下次再補
   }
   return out;
 }
 const content = {
-  films: pack(films, prev.films, (d, o) => ({ p: d.poster_path || '', pop: num.get(d.id)?.pop ?? (o?.id === d.id ? o.pop : 0), g: d.genres.map(g => g.id), ol: d.original_language || '' })),
+  films: pack(films, prev.films, (d, o, k) => ({ p: d.poster_path || '', pop: num.get(d.id)?.pop ?? (o?.id === d.id ? o.pop : 0), g: d.genres.map(g => g.id), ol: d.original_language || '', ...(rt.has(k) ? { rt: rt.get(k) } : {}) })),
   box: pack(box, prev.box, d => ({ p: d.poster_path || '' })),
   classics: pack(classics, prev.classics, d => ({ t: d.title, p: d.poster_path || '' })),
   soon: soon.sort((a, b) => a.release_date.localeCompare(b.release_date) || (b.popularity || 0) - (a.popularity || 0)).map(x => {

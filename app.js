@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.65.3';
+const APP_VERSION = '1.65.4';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -180,6 +180,8 @@ async function loadTmdb() {
   else if (!['t-from', 't-to'].includes(document.activeElement?.id)) render();
   if (!$('#st-sheet').hidden && !['st-th', 'st-lang'].includes(document.activeElement?.id)) renderStSheet();
 }
+// 影城沒寫片長的片，總表裡有補（rt），才算得出散場時間
+function fillLengths() { for (const f of ST.data?.films || []) f.runtime = TM.data?.films[f.id]?.rt || f.runtime; }
 // 總表的內容放進各頁原本用的快取（跟手機自己查到的格式一樣），也存在手機裡，下次一打開就有海報
 function applyTmdb() {
   const { films, box, classics, soon, m } = TM.data, t = Date.now(), put = (to, from, fn) => { for (const k in from) to[k] = fn(from[k]); };
@@ -187,7 +189,7 @@ function applyTmdb() {
   put(BOP.cache ||= load(LS.boPoster, {}), box, x => ({ p: x.p || '', id: x.id || 0, at: t }));
   put(CLZ.cache ||= load(LS.classic, {}), classics, x => ({ t: x.t || '', p: x.p || '', id: x.id || 0, at: t }));
   SOON.list = soon.map(x => ({ ...x, cert: x.cert.map(twCert).find(Boolean) || '', ct: t })); SOON.t = t; SOON.error = null;
-  saveRates(); save(LS.boPoster, BOP.cache); save(LS.classic, CLZ.cache); saveSoon();
+  saveRates(); save(LS.boPoster, BOP.cache); save(LS.classic, CLZ.cache); saveSoon(); fillLengths();
 }
 // 一部片的介紹：讀抓好的檔案；沒有這部片才用手機上的金鑰問 TMDB
 async function movieInfo(id) {
@@ -426,13 +428,13 @@ function detailHTML(d) {
   const langText = [...new Set(langs.filter(Boolean))].join('、');
   const cast = (d.credits?.cast || []).slice(0, 15);
   const directors = (d.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name);
-  const runtime = d.runtime ? `${Math.floor(d.runtime / 60) ? Math.floor(d.runtime / 60) + ' 小時 ' : ''}${d.runtime % 60} 分` : '';
-
   const google = 'https://www.google.com/search?q=' + encodeURIComponent(`${d.title} 電影 場次 時刻表`);
-  const stFilm = matchShowtimeFilm(d);
-  // 分級：場次資料 → 開眼近期上映 → TMDB（換成台灣的寫法）
+  const stFilm = matchShowtimeFilm(d), soonF = soonInfo({ ...d, im: d.imdb_id });
+  // 片長跟分級：影城的場次資料 → 開眼近期上映 → TMDB（片長常差個十幾分鐘；分級換成台灣的寫法）
+  const mins = stFilm?.runtime || soonF?.runtime || d.runtime;
+  const runtime = mins ? `${Math.floor(mins / 60) ? Math.floor(mins / 60) + ' 小時 ' : ''}${mins % 60} 分` : '';
   const rawCert = twReleases(d).find(x => x.certification)?.certification || '';
-  const cert = stFilm?.rating || soonInfo({ ...d, im: d.imdb_id })?.rating || twCert(rawCert) || rawCert;
+  const cert = stFilm?.rating || soonF?.rating || twCert(rawCert) || rawCert;
   const stCount = stFilm ? upcomingShows(stFilm.id).length : 0;
   const stRow = !ST.data
     ? `<div class="row"><div class="grow"><div class="t">${areaName()}場次</div><div class="s">${ST.loading ? '場次資料載入中…' : '場次資料無法載入'}</div></div></div>`
@@ -905,7 +907,7 @@ async function loadShowtimes(manual = false) {
   try {
     const { data, at } = await fetchArea(area);
     if (req !== ST.req) return;
-    ST.data = data;
+    ST.data = data; fillLengths();
     ST.fetchedAt = at;
     if (manual) toast('場次已更新');
   } catch (e) {

@@ -126,6 +126,9 @@ function stVersions(format) {
     .filter(Boolean);
 }
 
+// 開眼還沒寫片長、或只先填 100 分的：影城官網有寫就用官網的
+const setLen = (f, min) => { if (f && min >= 30 && (!f.runtime || (f.runtime === 100 && Math.abs(min - 100) > 5))) f.runtime = Math.round(min); };
+
 // 把秀泰某間影城的場次轉成跟開眼一樣的格式
 function showtimesShows(boot, corpId, theaterId, films) {
   const E = boot.eventsForCorporations[String(corpId)];
@@ -154,6 +157,7 @@ function showtimesShows(boot, corpId, theaterId, films) {
     const lv = name.match(/^(.*?)\s*[（(]([^（）()]{1,2}語版|中文版|原文版)[）)]$/);
     if (lv) { name = lv[1]; extra.push(lv[2]); }
     let fid = byTitle.get(normTitle(name));
+    setLen(films.get(fid), prog.duration / 60);
     // 「片名 首日首場特別場」「片名（重映版）」這類：併回原本那部片，後綴當成版本標籤
     if (!fid) {
       const split = splitVariant(name, byTitle);
@@ -410,6 +414,7 @@ async function scrapeArea(area) {
     const days = {};
     for (const r of raw) {
       let title = r.title, fid = byTitle.get(normTitle(title));
+      setLen(films.get(fid), r.runtime);
       const extra = [];
       if (!fid) {
         const split = splitVariant(title, byTitle);
