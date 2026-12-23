@@ -304,7 +304,7 @@ export async function in89() {
 }
 
 /* ===== 新光 skcinemas.com（經 iPhone 捷徑上傳到 Gist）===== */
-// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1004 台北獅子林、1005 台北天母），
+// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1001 台北獅子林、1005 台北天母），
 // Base64 編碼後存到 Gist（一間一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
 const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
 let gistP = null;   // 三間共用同一次讀取
@@ -364,7 +364,7 @@ export const OFFICIAL = {
   '台中豐原in89豪華影城': { name: 'in89官網', fn: in89, site: 'https://www.in89cinemax.com/film_list.aspx?TheaterId=15' },
   '台中新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('skcinemas.html', /台中/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1003' },
   '台南新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tainan.html', /台南/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1002' },
-  '台北新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('taipei.html', /獅子林|台北新光/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1004' },
+  '台北新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('taipei.html', /獅子林|台北新光/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1001' },
   '台北天母新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tianmu.html', /天母/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1005' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
   // 台北（含新北）、台南的威秀：代碼來自威秀官網場次頁的影城選單
