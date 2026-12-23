@@ -50,10 +50,18 @@ async function atmoviesInfo(fid, title) {
 }
 
 /* ---------- OMDb ---------- */
+let omdbOff = null;      // 金鑰錯誤或一天的額度用完（HTTP 401）：這次剩下的都不用再問
 async function omdb(params) {
+  if (omdbOff) throw omdbOff;
   const u = new URL('https://www.omdbapi.com/');
   for (const [k, v] of Object.entries({ apikey: OMDB_KEY, ...params })) if (v) u.searchParams.set(k, v);
-  const body = await get(u, { delay: 300 });
+  let body;
+  try { body = await get(u, { delay: 300 }); }
+  catch (e) {
+    const err = new Error(e.message.replace(/\s*https?:\S+/, ''));     // 網址裡有金鑰，不要寫進紀錄
+    if (/HTTP 401/.test(err.message)) omdbOff = err;
+    throw err;
+  }
   const j = body ? JSON.parse(body) : null;
   return j && j.Response === 'True' ? j : null;
 }
@@ -222,9 +230,13 @@ async function main() {
       const full = old.imdb?.id && old.imdb.rt != null && old.imdb.mc != null;
       const isNew = Date.now() - Date.parse(out.info.release || f.since || 0) < 30 * 86400e3;
       if (old.imdbAt && old.title === f.title && (full || !isNew) && Date.now() - old.imdbAt < 22 * 3600e3) { out.imdb = withDataset(old.imdb, out.info) ?? null; out.imdbAt = old.imdbAt; }
-      else { out.imdb = withDataset(await imdbRating(out.info), out.info) ?? old.imdb ?? null; if (OMDB_KEY) out.imdbAt = Date.now(); }
+      else {
+        const r = await imdbRating(out.info);     // OMDb 偶爾漏給爛番茄、Metacritic：查到過的先留著
+        out.imdb = withDataset(r && r.id === old.imdb?.id ? { ...old.imdb, ...r } : r, out.info) ?? old.imdb ?? null;
+        if (OMDB_KEY) out.imdbAt = Date.now();
+      }
     }
-    catch (e) { out.imdb = old.imdb ?? null; fails.push(`OMDb ${f.title}: ${e.message}`); }
+    catch (e) { out.imdb = withDataset(old.imdb, out.info) ?? null; if (old.imdbAt) out.imdbAt = old.imdbAt; fails.push(`OMDb ${f.title}: ${e.message}`); }
     try {
       const start = out.info.release || f.since || new Date().toISOString().slice(0, 10);
       // 排程每 6 小時跑一次，PTT 每 12 小時才重搜（一天兩次，不要太常打擾 PTT）

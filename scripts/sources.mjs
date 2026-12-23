@@ -114,12 +114,10 @@ function chuanliu(base, label) {
           const glabel = text(g.match(/<\/span>\s*([^<]+)<\/b>/)?.[1] || '');
           for (const m of g.matchAll(/class='float-left info'>(\d{1,2}):(\d{2})<\/span>(?:<span[^>]*>)?\s*(?:<img src=['"]?[^'" >]*cinema_pic\/(\w+)\.png)?/g)) {
             const labels = [];
-            // 「2D-英語」「3D-國語」「中文發音」→ 拆成 3D、語言版本；2D 不標
-            if (glabel && glabel !== title) {
-              for (const part of glabel.split(/[-－]+/).filter(Boolean)) {
-                if (/^2D$/i.test(part) || part === '數位') continue;
-                labels.push(/^[^\s]+語$/.test(part) ? part + '版' : langLabel(part));
-              }
+            // 「2D-英語」「3D-國語」「中文發音」「『3D』片名」「英文發音(最後一天)」→ 拆成 3D、語言版本、說明；2D 不標
+            for (const part of glabel.split(title).join('-').split(/[-－（()）『』「」【】]+/).map(x => x.trim()).filter(Boolean)) {
+              if (/^(2D|數位|開放現場預劃)$/i.test(part)) continue;
+              labels.push(/^[^\s]+語$/.test(part) ? part + '版' : langLabel(part));
             }
             const h = hallOf(m[3]);
             if (h.label) labels.push(h.label);
@@ -150,16 +148,23 @@ export async function times() {
       for (const b of html.split('class="times_sort_title"').slice(1)) {
         const raw = text(b.match(/>([^<]+)</)?.[1] || '');
         if (!raw) continue;
-        // 「沙丘：第三部(數位版)」「歡迎光臨魔法秘境(數位版)中英文版」
-        const labels = [];
-        let title = raw.replace(/[（(]([^）)]+)[）)]/g, (_, x) => { if (!/^數位版?$/.test(x.trim())) labels.push(x.trim()); return ' '; });
+        // 「沙丘：第三部(數位版)」「歡迎光臨魔法秘境(數位版)中英文版」。
+        // 「(數位版&3D版)」是兩種都有：每一場是哪一種寫在時間後面「12:40(3D)」，廳別寫在那一排最後「←2館E廳」
+        const mark = x => /^數位版?$/.test(x) ? [] : [/^\S{1,2}語$/.test(x) ? x + '版' : langLabel(x)];
+        const kinds = [], notes = [];
+        let title = raw.replace(/[（(]([^）)]+)[）)]/g, (_, x) => { if (!/[&＆]/.test(x)) kinds.push(...mark(x.trim())); return ' '; });
         const tail = title.match(/\s(\S*版)\s*$/);
-        if (tail) { labels.push(langLabel(tail[1])); title = title.slice(0, tail.index); }
+        if (tail) { notes.push(langLabel(tail[1])); title = title.slice(0, tail.index); }
         title = title.replace(/\s+/g, ' ').trim();
-        const room = text(b.match(/廳別：([^<]+)/)?.[1] || '') || null;
+        const halls = text(b.match(/廳別：([^<]+)/)?.[1] || '').split(/[&＆、]/).map(x => x.trim()).filter(Boolean);
         const runtime = runtimeOf(b.match(/片長：([^<]+)/)?.[1] || '');
-        for (const m of b.matchAll(/>\s*(\d{1,2}):(\d{2})\s*</g)) {
-          out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels, room, runtime });
+        for (const tr of b.slice(0, b.indexOf('</table>')).split(/<tr[\s>]/).slice(1)) {
+          const row = text(tr.slice(0, tr.indexOf('</tr>')).replace(/<\/td>/g, '｜'));
+          const room = row.match(/(?:&larr;|←)\s*([^｜]*?廳)/)?.[1] || (halls.length === 1 ? halls[0] : null);
+          for (const m of row.matchAll(/(\d{1,2}):(\d{2})((?:\s*[（(][^）)]*[）)])*)/g)) {
+            const own = [...m[3].matchAll(/[（(]\s*([^）)]+?)\s*[）)]/g)].map(x => x[1]);
+            out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels: [...(own.length ? own.flatMap(mark) : kinds), ...notes], room, runtime });
+          }
         }
       }
       page++;
@@ -174,7 +179,7 @@ export async function times() {
 const VS_TOKEN = {
   數位: null, 待定: null, IV: 'INFINITY VISION', DIG: null, '2D': null,
   IMAX: 'IMAX版', TITAN: 'TITAN廳', ATMOS: '杜比ATMOS廳', GC: 'Gold Class', '4DX': '4DX', MX4D: 'MX4D',
-  國: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 粵: '粵語版', 中: '中文版',
+  國: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 粵: '粵語版', 中: '中文版', 現: '現場直播',
 };
 function vieshow(codes) {
   return async function () {
@@ -295,10 +300,14 @@ export async function in89() {
     let room = null;
     if (/^\d+廳$/.test(roomName)) room = String(+roomName.replace('廳', '')) + '廳';
     else if (roomName) labels.push(roomName); // BOOM廳 等特別廳
+    // 「《哥吉拉 -0.0》黑白版」「【親子限定場】《憤怒鳥玩電影3：全家總動員》」：書名號裡是片名，前後是場次說明
+    const [, head, name, tail] = String(m.movie_group_name).trim().match(/^(?:【([^】]+)】)?\s*《([^》]+)》\s*(.*)$/) || [null, '', String(m.movie_group_name).trim(), ''];
+    if (tail) labels.push(tail);
+    if (head && !labels.some(x => /場$/.test(x))) labels.push(head);
     // movie_show_time 是實際時間；凌晨場照開眼的習慣算前一天
     let [d, t] = st.movie_show_time.split(' ');
     if (+t.slice(0, 2) < 5) d = addDays(d, -1);
-    out.push({ title: m.movie_group_name, d, time: t.slice(0, 5), labels, room, runtime: m.play_duration || null });
+    out.push({ title: name.trim(), d, time: t.slice(0, 5), labels, room, runtime: m.play_duration || null });
   }
   return out;
 }

@@ -102,12 +102,19 @@ const normTitle = s => String(s || '').toLowerCase().replace(/祕/g, '秘').repl
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 
 async function getShowtimesBootstrap() {
-  const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const j = await res.json();
-  const p = j.payload || j;
-  if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了');
-  return p;
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      const p = j.payload || j;
+      if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了');
+      return p;
+    } catch (e) {
+      if (i >= 2) throw e;
+      await sleep(5000 * (i + 1));
+    }
+  }
 }
 
 // 秀泰的版本字串，例如「SCREENX 3D IV 英語」→ ['SCREENX', '3D', 'INFINITY VISION', '英語版']
@@ -150,7 +157,7 @@ function showtimesShows(boot, corpId, theaterId, films) {
     // 「片名 首日首場特別場」「片名（重映版）」這類：併回原本那部片，後綴當成版本標籤
     if (!fid) {
       const split = splitVariant(name, byTitle);
-      if (split) { fid = split.fid; extra.push(split.label); }
+      if (split) { fid = split.fid; name = split.title || name; extra.push(split.label); }
     }
     if (!fid) {
       fid = 'st' + prog.id;
@@ -173,16 +180,23 @@ function baseTitle(title) {
   return m && !/(劇場|電影|動畫|真人|影集)版$/.test(m[2]) ? { base: m[1].trim(), label: m[2] } : { base: title, label: null };
 }
 
+// 接在片名後面、看起來是版本或活動的字（「沙丘：第三部」的「第三部」不是，那是另一部片）
+const VERSION = /(版|場|趴|重映|修復|紀念|直播)$/, FORMAT = /^(IMAX|4DX|[23]D|\d+K|數位|經典|全新|LIVE|VIEWING|INFINITY|VISION)$/i;
+const SEQUEL = /^第.{1,3}[部集章季篇]|^([一二三四五六七八九十\d]+[部集章季篇]?|[上下][集部篇]?|[前後]篇)$|(劇場|電影|動畫|真人|影集)版$/;
+const isVersion = (s, tail) => s.split(' ').every(x => (tail.test(x) || FORMAT.test(x)) && !SEQUEL.test(x));
+// 特別活動的場次：這一區沒有原本那部片可以併時，也從片名拆出來
+const EVENT = '(?:特別|搶先|首映|點映|優先|限定|見面|應援|口碑|夜貓|跑趴)場';
+const EVENT_TAIL = new RegExp(`^(.{2,}?)[\\s\\-－]+([^\\s\\-－]{0,8}${EVENT})$`), STUCK = new RegExp(`(版|重映|修復|${EVENT})$`);
 function splitVariant(name, byTitle) {
   const paren = name.match(/^(.*?)\s*[（(]([^（）()]+)[）)]\s*$/);
-  if (paren) {
+  if (paren && !SEQUEL.test(paren[2].trim())) {
     const fid = byTitle.get(normTitle(paren[1]));
     if (fid) return { fid, label: paren[2].trim() };
   }
   const parts = name.split(/\s*[\s：:]\s*/);
   for (let i = parts.length - 1; i > 0; i--) {
-    const fid = byTitle.get(normTitle(parts.slice(0, i).join(' ')));
-    if (fid) return { fid, label: parts.slice(i).join(' ') };
+    const fid = byTitle.get(normTitle(parts.slice(0, i).join(' '))), label = parts.slice(i).join(' ');
+    if (fid && isVersion(label, VERSION)) return { fid, label };
   }
   // 「燕尾蝶4K全新修復版」：已知片名後面直接接版本說明
   const n = normTitle(name);
@@ -193,10 +207,11 @@ function splitVariant(name, byTitle) {
   if (best) {
     let i = 0;
     while (i < name.length && normTitle(name.slice(0, i)).length < best.t.length) i++;
-    const rest = name.slice(i).trim();
-    if (/(版|重映|修復|特別場|場)$/.test(rest)) return { fid: best.fid, label: rest };
+    const rest = name.slice(i).replace(/^[\s\-－]+/, '').trim();
+    if (isVersion(rest, STUCK)) return { fid: best.fid, label: rest };
   }
-  return null;
+  const ev = name.match(EVENT_TAIL);
+  return ev ? { fid: null, title: ev[1].trim(), label: ev[2] } : null;
 }
 
 async function scrapeAtmovies(th, films, shows, prev) {
@@ -230,11 +245,13 @@ const VERSION_ALIAS = [
   [/^(IV|IV版|INFINITY ?VISION ?版?)$/i, 'INFINITY VISION'],
   [/^(DVA|Dolby ?Vision ?\+? ?(and )?Atmos|杜比視界.*全景聲)$/i, 'Dolby Vision+Atmos'],
 ];
+const LOOSE = /^[\s\-－:：）)》】』」&＆]+|[\s\-－:：（(《【『「&＆]+$/g;   // 拆字後前後剩下的符號
 function normVersions(list) {
   const out = [];
   for (const raw of list) {
     for (let part of String(raw).replace(/\u3000/g, ' ').split(/[｜|]/)) {
-      part = part.trim();
+      // 前後黏著的連字號、半個括號，整個包起來的括號：「》黑白版」「-搶先特別場」「(最後上映日)」
+      part = part.replace(LOOSE, '').replace(/^[（(《【『「]([^（）()《》【】『』「」]+)[）)》】』」]?$/, '$1');
       if (!part) continue;
       // 前後黏著的「特別場」「日語版」「黑白版」拆開
       const pre = part.match(/^(特別場|首映場|夜貓場)(.+)$/);
@@ -248,17 +265,21 @@ function normVersions(list) {
       const dim = part.match(/^(.+?)[-－]([23]D)$/i);
       if (dim) { part = dim[1]; out.push(dim[2].toUpperCase()); }
       if (/^K.*修復版?$/.test(part)) part = '4' + part;   // 開眼偶爾把「4K」的 4 切掉
+      // 同一種版本各家寫法不同：「3D版」「3D數位版」「4DX版」「彩蛋」「彩蛋3D版」「4K數位修復」「英文」
+      const d3 = part.match(/^(.*?)3D(?:數位)?版?$/i);
+      if (d3 && !/[A-Za-z\d]$/.test(d3[1])) { out.push('3D'); part = d3[1].replace(LOOSE, ''); if (!part) continue; }
+      part = part.trim().replace(/^彩蛋$/, '彩蛋版').replace(/修復$/, '修復版').replace(/^([\x21-\x7e][\x20-\x7e]*)版$/, '$1').replace(/^((?:.|印尼)[語文])$/, '$1版');
       for (const [re, name] of VERSION_ALIAS) if (re.test(part)) part = name;
       out.push(part);
     }
   }
-  return [...new Set(out)].filter(v => !/^2D$/i.test(v));
+  return [...new Set(out)].filter(v => !/^(2D|數位版?|待定)$/i.test(v));
 }
 
 /** 官網讀不到時：開眼只有今天的場次，之後的日期沿用上次官網的（最多沿用 12 小時，避免一直掛著舊資料） */
 function keepOfficial(th, shows, films, prev) {
   const old = prev?.theaters?.find(t => t.id === th.id);
-  const since = old?.kept || (old?.src === 'official' && prev.updated);
+  const since = old?.kept || (['official', 'showtimes'].includes(old?.src) && prev.updated);
   if (!since || !(Date.now() - Date.parse(since) < 12 * 3600e3)) return;
   const have = new Set(shows.filter(s => s.t === th.id).map(s => s.d)), today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
   const add = prev.shows.filter(s => s.t === th.id && s.d >= today && !have.has(s.d));
@@ -296,7 +317,7 @@ async function scrapeArea(area) {
   let boot = null;
   const stCorp = new Map();
   try {
-    boot = await (bootP ||= getShowtimesBootstrap());
+    boot = await (bootP ||= getShowtimesBootstrap().catch(e => { bootP = null; throw e; }));
     for (const c of boot.corporations || []) {
       const th = theaters.find(t => stName(t.name) === stName(c.name));
       if (th) stCorp.set(th.id, c.id);
@@ -329,6 +350,7 @@ async function scrapeArea(area) {
     }
   };
   await Promise.all([worker(), worker()]);
+  if (!boot) for (const th of theaters) if (/秀泰/.test(th.name)) keepOfficial(th, shows, films, prev);
 
   for (const th of later) {
     const corpId = stCorp.get(th.id);
@@ -343,8 +365,8 @@ async function scrapeArea(area) {
       continue;
     }
     // 秀泰官網沒有資料就退回開眼
-    try { await scrapeAtmovies(th, films, shows, prev); }
-    catch (e) { failed.push(th.name); console.warn(`✗ ${th.name}：${e.message}`); }
+    await oneAtmovies(th);
+    keepOfficial(th, shows, films, prev);
   }
 
   // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
@@ -371,7 +393,7 @@ async function scrapeArea(area) {
       const [hh, mm] = r.time.split(':').map(Number);
       return Date.UTC(y, m - 1, d + (hh < 5 ? 1 : 0), hh - 8, mm) > cutoff;
     });
-    if (!raw.length) { console.warn(`✗ ${th.name}（${src.name}）沒有場次，用開眼`); continue; }
+    if (!raw.length) { console.warn(`✗ ${th.name}（${src.name}）沒有場次，用開眼`); keepOfficial(th, shows, films, prev); continue; }
 
     const atm = shows.filter(s => s.t === th.id);
     // 官網沒標廳名時（keepAtmoviesLabels）：用開眼同一部片、同一時間的標籤補上
@@ -386,16 +408,16 @@ async function scrapeArea(area) {
     const byTitle = new Map([...films.values()].map(f => [normTitle(f.title), f.id]));
     const days = {};
     for (const r of raw) {
-      let fid = byTitle.get(normTitle(r.title));
+      let title = r.title, fid = byTitle.get(normTitle(title));
       const extra = [];
       if (!fid) {
-        const split = splitVariant(r.title, byTitle);
-        if (split) { fid = split.fid; extra.push(split.label); }
+        const split = splitVariant(title, byTitle);
+        if (split) { fid = split.fid; title = split.title || title; extra.push(split.label); }
       }
       if (!fid) {
-        fid = 'o' + normTitle(r.title).slice(0, 40);
-        if (!films.has(fid)) films.set(fid, { id: fid, title: r.title, runtime: r.runtime || null, rating: null });
-        byTitle.set(normTitle(r.title), fid);
+        fid = 'o' + normTitle(title).slice(0, 40);
+        if (!films.has(fid)) films.set(fid, { id: fid, title, runtime: r.runtime || null, rating: null });
+        byTitle.set(normTitle(title), fid);
       }
       let v = [...new Set([...extra, ...r.labels])];
       if (!v.length && src.keepAtmoviesLabels) v = atmLabel.get(`${fid}|${r.time}`) || [];
@@ -456,12 +478,16 @@ async function scrapeArea(area) {
     const enOf = f => normTitle(EN_TITLE.get(f.id) || info[f.id]?.info?.en || '');
     const used = new Set(shows.map(s => s.f));
     const rest = [...films.values()].filter(f => used.has(f.id) && !remap.has(f.id)).sort((a, b) => /^(st|o)/.test(a.id) - /^(st|o)/.test(b.id));
+    // 「(現場直播) 片名: LIVE VIEWING」「片名現場直播」是同一場直播（跟沒寫直播的分開，那可能是之後的電影版）；
+    // 「劇場版 片名」有的影城不寫「劇場版」
+    const LIVE = /現場直播|LIVE ?VIEWING/gi;
+    const nameKey = t => (t.search(LIVE) < 0 ? '' : '直播') + (normTitle(t.replace(LIVE, '').replace(/^\s*(劇場版|電影版)|(劇場版|電影版)\s*$/g, '')) || normTitle(t));
     const byName = new Map();
-    for (const f of rest) if (!byName.has(normTitle(f.title))) byName.set(normTitle(f.title), f);
+    for (const f of rest) if (!byName.has(nameKey(f.title))) byName.set(nameKey(f.title), f);
     for (const f of rest) {
       if (!/^(st|o)/.test(f.id)) continue;
       const b = baseTitle(f.title);
-      const same = byName.get(normTitle(f.title)), g = same !== f ? same : b.label && byName.get(normTitle(b.base));
+      const same = byName.get(nameKey(f.title)), g = same !== f ? same : b.label && byName.get(nameKey(b.base));
       if (!g || g === f || (enOf(f) && enOf(g) && enOf(f) !== enOf(g))) continue;
       if (same === f) tag(f, b.label);
       remap.set(f.id, g.id);

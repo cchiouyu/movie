@@ -197,7 +197,7 @@ main { padding: 4px 12px calc(40px + env(safe-area-inset-bottom)); min-height: 1
 
 .toast {
   position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  background: rgba(50,50,52,.95); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 100;
+  background: rgba(50,50,52,.95); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 950;   /* 要在彈出頁面、分享選單、區域選單上面 */
   max-width: 86vw; text-align: center;
 }
 .credit { color: var(--sub); font-size: 11px; text-align: center; margin: 28px 8px 0; line-height: 1.5; }

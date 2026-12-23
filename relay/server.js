@@ -15,7 +15,10 @@ function tokenOk(given) {
 }
 const allowed = u => u.protocol === 'https:' && ALLOW.includes(u.hostname);
 
-http.createServer(async (req, res) => {
+// 網址格式錯誤、對方中途斷線：只結束這一個請求，不要讓整個服務停掉
+http.createServer((req, res) => handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(400); res.end(); })).listen(process.env.PORT || 8080);
+
+async function handle(req, res) {
   const u = new URL(req.url, 'http://relay');
   if (u.pathname === '/health') return res.end('ok');
   if (!tokenOk(req.headers['x-relay-token'])) { res.writeHead(401); return res.end('unauthorized'); }
@@ -53,4 +56,4 @@ http.createServer(async (req, res) => {
     res.writeHead(502);
     res.end('fetch failed: ' + e.message + (e.cause ? ' / ' + (e.cause.code || e.cause.message) : ''));
   }
-}).listen(process.env.PORT || 8080);
+}

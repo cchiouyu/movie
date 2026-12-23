@@ -31,4 +31,6 @@ jobs:
           git add data/imdb.json
           if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
           git commit -m "更新 IMDb 分數表"
-          for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done
+          # 推不上去就重試；三次都不行要標成失敗，不能當作成功
+          for i in 1 2 3; do git pull --rebase -X theirs -q origin main && git push && exit 0; git rebase --abort 2>/dev/null || true; sleep 5; done
+          exit 1
