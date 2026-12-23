@@ -916,7 +916,11 @@ body.at-home .city[data-city="tainan"] img { opacity: .62; }
 /* 直接壓在底色上的灰色小字調深一點，才看得清楚 */
 .hint, .credit, .section-label, .sec-h, .shelf h3, .card .meta, .cast .r { --sub: #62626a; }
 /* 首頁卡片縮矮一點，把街景露出來；矮的手機少留一點 */
-body.at-home main { padding-bottom: var(--cityh); position: relative; }
+body.at-home main { padding-bottom: var(--cityh); position: relative; z-index: 11; }   /* 首頁不能捲動；要疊在標題列上面，趴在卡片上緣的柴犬才不會被標題列的底色蓋住 */
+/* 首頁的柴犬：雙手靠在「選時段」卡片上緣（圖的 80.8% 高度就是卡片上緣），大小以選影城的沙發椅當比例 */
+.hgrid { position: relative; margin-top: clamp(8px, 1.7dvh, 15px); }
+.pet { position: absolute; z-index: 2; pointer-events: none; }
+.pet-shiba { right: 13%; top: 0; transform: translateY(-80.8%); height: clamp(28px, 6.92%, 47.6px); }
 /* 「場次更新於…重新整理…版本號」放在畫面最底下（街景的地面上），避開 iPhone 底部的橫條 */
 body.at-home main > .hint:last-child { position: absolute; left: 14px; right: 14px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 12px)); margin: 0; color: #55555e; }
 html[data-area="tainan"] body.at-home main > .hint:last-child { color: #2f2a45; }   /* 夜市的地面比較暗 */

@@ -127,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.56.1';
+const APP_VERSION = '1.57.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1096,7 +1096,7 @@ function renderHome() {
     T('soon', `${txt('soon')}<span class="h-stub">${pic('clapper')}</span>`),
   ].join('');
   const upd = ST.data ? new Date(ST.data.updated) : null;
-  return `<div class="hgrid">${tiles}</div>
+  return `<div class="hgrid">${tiles}<img class="pet pet-shiba" src="assets/3d/pet-shiba.webp" alt=""></div>
     ${ST.error && !ST.data ? '<p class="hint" style="color:var(--red)">場次資料無法載入</p>' : ''}
     ${upd ? `<p class="hint" style="text-align:center">場次更新於 ${upd.getMonth() + 1}/${upd.getDate()} ${hhmm(upd)} · <button class="linkbtn" data-action="st-reload">${ST.loading ? '更新中…' : '重新整理'}</button> · v${APP_VERSION}</p>` : `<p class="hint" style="text-align:center">v${APP_VERSION}</p>`}`;
 }
