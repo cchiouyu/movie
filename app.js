@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.65.4';
+const APP_VERSION = '1.66.0';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -162,7 +162,7 @@ function errText(e) {
   switch (e.message) {
     case 'NO_KEY': return '尚未設定 TMDB 金鑰';
     case 'NO_INFO': return '這部片的介紹還沒整理好，請晚點再看';
-    case 'BAD_KEY': return 'TMDB 金鑰無效，請到設定檢查';
+    case 'BAD_KEY': return 'TMDB 金鑰無效';
     case 'NETWORK': return '網路連線失敗，請稍後再試';
     default: return '載入失敗（' + e.message + '）';
   }
@@ -1838,7 +1838,25 @@ function hallStats(list) {
   }
   return new Map([...m.entries()].sort((a, b) => b[1] - a[1]));
 }
+// 特殊廳的官方票價（scripts/prices.mjs 每月 1、15 號跟各影城官網對一次，data/prices.json）：廳 → 影城 → 2D 全票；套票是 [票價, 說明]
+const PR = { data: null, loading: false, at: 0 };
+async function loadPrices() {
+  if (await loadData(PR, 'prices.json', 6 * 3600e3, 600e3) && state.view === 'hall') render();
+}
+const priceOf = (k, t) => PR.data?.halls?.[k]?.[t];
+const NO_OWN_PRICE = 'INFINITY VISION';   // 這是大銀幕的認證標章，票價看那一場在哪個廳
+// 卡片右下角：這一區每間有這個廳的影城，票價不一樣就寫範圍，都查不到寫「—」
+function hallPrice(k, ths) {
+  if (!PR.data) return '';
+  if (k === NO_OWN_PRICE) return '依影廳';
+  const list = ths.map(t => priceOf(k, t)).filter(Boolean);
+  if (!list.length) return '—';
+  const p = list.map(x => [].concat(x)[0]), lo = Math.min(...p), hi = Math.max(...p), note = list.length === 1 && list[0][1];
+  return `${note ? note + ' ' : ''}$${lo}${hi > lo ? '–' + hi : ''}`;
+}
+const priceTag = s => `<span class="hc-p ${s.includes('$') ? '' : 'none'}">${esc(s)}</span>`;
 function renderHallView() {
+  loadPrices();
   const wait = needData();
   if (wait) return wait;
   const now = Date.now();
@@ -1854,10 +1872,17 @@ function renderHallView() {
   // 廳別可多選；一個都沒選就看這個分類的全部廳
   state.halls = (state.halls || []).filter(k => catHalls.includes(k));
   const picked = state.halls.length ? state.halls : catHalls;
+  // 每個廳在這一區有哪些影城；查不到票價的影城列在卡片下面，才不會以為卡片上的價錢每一間都一樣
+  const ths = new Map(catHalls.map(k => [k, new Set()])), miss = new Map();
+  for (const s of up) for (const v of s.v) if (verClass(v) === 'special') ths.get(hallKey(v))?.add(s.t);
+  if (PR.data) for (const [k, ts] of ths) if (k !== NO_OWN_PRICE) for (const t of ts) if (!priceOf(k, t)) (miss.get(t) || miss.set(t, []).get(t)).push(k);
+  const missing = [...miss].map(([t, ks]) => `${shortTh(ST.data.theaterById[t]?.name)}（${ks.join('、')}）`).join('、');
   const chips = `<div class="chips">${catOrder.map(c => `<button class="chip ${c === state.hallCat ? 'on' : ''}" data-action="hall-cat" data-cat="${esc(c)}">${esc(c)} <span class="n">${cats.get(c)}</span></button>`).join('')}</div>
     <div class="hall-cards">${catHalls.map(k => `<button class="hcard ${state.halls.includes(k) ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">
         ${HALL_IMG[k] ? `<img class="hc-ico" src="assets/ui/${HALL_IMG[k]}.webp" alt="" aria-hidden="true">` : ''}
-        <span class="hc-t">${esc(k)}</span><span class="hc-d">${esc(HALL_DESC[k] || '特殊廳')}</span><span class="hc-n">${stats.get(k)} 場</span></button>`).join('')}</div>`;
+        <span class="hc-t">${esc(k)}</span><span class="hc-d">${esc(HALL_DESC[k] || '特殊廳')}</span>
+        <span class="hc-b"><span class="hc-n">${stats.get(k)} 場</span>${priceTag(hallPrice(k, [...ths.get(k)]))}</span></button>`).join('')}</div>
+    ${PR.data ? `<p class="hint hc-note">票價是官網的 2D 全票，3D 和片長較長的會加價。${missing ? `<br>還沒有票價：${esc(missing)}` : ''}</p>` : ''}`;
   const hallsOf = s => [...new Set(s.v.filter(v => verClass(v) === 'special').map(hallKey))].filter(k => picked.includes(k));
   const mine = ST.data.shows.filter(s => hallsOf(s).length);
   const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
@@ -2991,6 +3016,7 @@ edgeGuard();
 render();
 loadShowtimes();
 loadExtraRatings();
+loadPrices();
 TM.first = loadTmdb().catch(() => {});
 setTimeout(() => { for (const k in AREAS) { new Image().src = `assets/3d/area-${k}.webp`; cityLayer(k); } }, 2500);   // 先抓好區域圖示和街景，第一次打開選單、換區域就看得到
 addEventListener('online', () => { if (ST.error) loadShowtimes(); });

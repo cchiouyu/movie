@@ -738,6 +738,13 @@ main { padding-left: 14px; padding-right: 14px; }
 .hcard .hc-ico ~ .hc-t { padding-right: 38px; } .hcard .hc-ico ~ .hc-d { padding-right: 20px; }   /* 右上角有圖示的才讓出位置 */
 .hcard .hc-t, .hcard .hc-d { word-break: keep-all; } .hcard .hc-d { overflow-wrap: anywhere; }   /* 換行不把一個詞拆開 */
 .hcard.on .hc-ico { filter: brightness(0) invert(1); }
+/* 特殊廳卡片最下面一行：左邊場數、右邊官方票價 */
+.hcard .hc-b { align-self: stretch; margin-top: auto; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; }
+.hcard .hc-b .hc-n { margin: 0; padding: 0; }
+.hcard .hc-p { margin-left: auto; font-size: 12px; font-weight: 700; color: #0c0c0d; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hcard .hc-p.none { font-weight: 500; color: var(--sub); }
+.hcard.on .hc-p { color: #fff; } .hcard.on .hc-p.none { color: rgba(255,255,255,.66); }
+.hc-note { margin: -2px 4px 14px; }
 .hcard .hc-ico.brand { width: auto; height: 27px; max-width: 46px; }   /* 選影城的品牌標誌 */
 .bo-list { margin-top: 12px; }
 .rate-item.pcard .poster { border-radius: 0; box-shadow: none; }

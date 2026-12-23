@@ -22,7 +22,7 @@
 1. 用 iPhone Safari 開啟網址，按「分享 → 加入主畫面」
 2. 打開就能用，不用做任何設定
 
-設定頁可以填自己的 TMDB 金鑰（不填也沒關係）：填了的話，剛公布、GitHub 還沒抓到的片會直接去 TMDB 查。金鑰只存在那支手機的瀏覽器裡，可以用 QR Code、連結或設定碼搬到另一支手機。
+右上角的設定鈕先隱藏了（不用金鑰之後用不到，`index.html` 的 `#btn-settings` 拿掉 `hidden` 就會回來）。設定頁可以填自己的 TMDB 金鑰（不填也沒關係）：填了的話，剛公布、GitHub 還沒抓到的片會直接去 TMDB 查。金鑰只存在那支手機的瀏覽器裡，可以用 QR Code、連結或設定碼搬到另一支手機。
 
 ## 電影資料（TMDB）
 
@@ -55,6 +55,15 @@
 
 也可以在 GitHub 的 Actions 頁面手動執行「更新場次（台北、台中、台南）」。
 
+## 特殊廳票價
+
+`.github/workflows/prices.yml` 每月 1、15 號執行 `scripts/prices.mjs`，讀各影城官網的 2D 全票，存成 `data/prices.json`（廳 → 影城 → 票價），顯示在「選特殊廳」的卡片右下角。這一區幾間影城票價不同就寫範圍。
+
+- 秀泰：官網的公開資料；美麗華、國賓：官網的票價頁；威秀：官網的影城介紹頁（經代抓服務）
+- 這次讀不到的影城沿用上次的；跟上次差太多（少四成或多七成）當成讀錯，不改
+- 沒有官方票價可讀的顯示「—」，並列在卡片下面：新光（官網擋雲端主機）、豐原 in89 的 BOOM、日日新的至尊廳、台中站前秀泰的 4DX／ULTRA 4DX（官網票價表沒列）
+- INFINITY VISION 是大銀幕的認證標章，沒有自己的票價，寫「依影廳」
+
 ## 檔案
 
 - `index.html`：頁面骨架
@@ -63,6 +72,7 @@
 - `scripts/scrape.mjs`：場次抓取程式（開眼、秀泰）
 - `scripts/sources.mjs`：其他影城官網的場次解析
 - `scripts/tmdb.mjs`：電影資料（海報、介紹、評分）抓取程式
+- `scripts/prices.mjs`：特殊廳官方票價抓取程式
 - `relay/`：台灣機房的代抓服務（Google Cloud Run）
 - `data/taipei.json`、`data/taichung.json`、`data/tainan.json`：各區場次資料（自動更新）
 - `vendor/qrcode.js`：QR Code 產生器（qrcode-generator，MIT 授權）
