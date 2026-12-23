@@ -901,7 +901,7 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 html[data-area="taipei"] { --tint: #deeee6; --veil: rgba(222,238,230,.7); --city: url("assets/3d/city-taipei.webp"); }
 html[data-area="taichung"] { --tint: #fbe2d8; --veil: rgba(251,226,216,.66); --city: url("assets/3d/city-taichung.webp"); }
 html[data-area="tainan"] { --tint: #fdead5; --veil: rgba(253,234,213,.7); --city: url("assets/3d/city-tainan.webp"); }
-:root { --cityh: clamp(26px, calc((var(--apph, 100dvh) - 480px) * .255), 104px); }   /* 首頁最底下留給街景的高度 */
+:root { --cityh: clamp(50px, calc((var(--apph, 100dvh) - 480px) * .255 + 24px), 128px); }   /* 首頁最底下留給街景（含最下面那排字）的高度 */
 /* 底部跟彈出頁面一樣多補 --vgap，主畫面 App 才不會少一截 */
 #citybg { position: fixed; left: 0; right: 0; top: 0; bottom: calc(0px - var(--vgap, 0px)); z-index: -1; pointer-events: none; overflow: hidden; }
 .city { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
@@ -909,15 +909,16 @@ html[data-area="tainan"] { --tint: #fdead5; --veil: rgba(253,234,213,.7); --city
 .city[data-city="taipei"] { background: linear-gradient(#f3f3f2 40%, #deeee6); }
 .city[data-city="taichung"] { background: linear-gradient(#f3f3f2 40%, #fbe2d8); }
 .city[data-city="tainan"] { background: linear-gradient(#f3f3f2 40%, #fdead5); }
-/* 內頁的字會直接壓在街景上，所以比首頁再淡一半；上緣淡出，「場次更新於」那行才看得清楚 */
+/* 內頁的字會直接壓在街景上，所以比首頁再淡一半；上緣在首頁卡片的下緣附近淡出 */
 .city img { position: absolute; left: 50%; bottom: 0; width: min(100%, 460px); transform: translateX(-50%); opacity: .3; transition: opacity .3s;
-  -webkit-mask: linear-gradient(to top, #000 calc(var(--cityh) - 20px), #0002 calc(var(--cityh) + 6px)); mask: linear-gradient(to top, #000 calc(var(--cityh) - 20px), #0002 calc(var(--cityh) + 6px)); }
+  -webkit-mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)); mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)); }
 body.at-home .city img { opacity: .58; }
 /* 首頁卡片縮矮一點，把街景露出來；矮的手機少留一點 */
-body.at-home main { padding-bottom: var(--cityh); }
-body.at-home main > .hint { color: #737379; }
-.sheet { background: linear-gradient(to top, var(--veil) 70px, var(--tint) 130px, #f3f3f2 60%), var(--city) center bottom / min(100%, 460px) auto no-repeat, #f3f3f2; }
+body.at-home main { padding-bottom: var(--cityh); position: relative; }
+/* 「場次更新於…重新整理…版本號」放在畫面最底下（街景的地面上），避開 iPhone 底部的橫條 */
+body.at-home main > .hint:last-child { position: absolute; left: 14px; right: 14px; bottom: max(8px, calc(env(safe-area-inset-bottom) - 12px)); margin: 0; color: #66666c; }
+.sheet { background: linear-gradient(to top, var(--veil) 100px, var(--tint) 160px, #f3f3f2 60%), var(--city) center bottom / min(100%, 460px) auto no-repeat, #f3f3f2; }
 /* 寬螢幕（iPhone Duo 展開、iPad）：街景左右淡出 */
 @media (min-width: 461px) {
-  .city img { width: 460px; -webkit-mask: linear-gradient(to top, #000 calc(var(--cityh) - 20px), #0002 calc(var(--cityh) + 6px)), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(to top, #000 calc(var(--cityh) - 20px), #0002 calc(var(--cityh) + 6px)), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask-composite: intersect; }
+  .city img { width: 460px; -webkit-mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask-composite: intersect; }
 }

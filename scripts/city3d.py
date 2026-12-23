@@ -1,7 +1,9 @@
 # 城市街景背景（「小玩具風」，造型函式跟 icons3d.py 共用）：
 #   python scripts/city3d.py <taipei|taichung|tainan> <輸出的絕對路徑.png> 1500 28     （約 2 分鐘，需要 pip install bpy）
 #   python scripts/city3d.py webp <街景.png> assets/3d/city-<區域>.webp [夕陽的 x 比例，台中用 .471]
-# App 只露出最底下約 80～100px（寬 400 時），主角要放在圖的下面 45% 以內才看得到
+# App 首頁只露出最底下約 125px（寬 400 時，1 單位約 33px）：最下面 FOOT 那段是空的地面，放「場次更新於」那排字；
+# 主角要在地面以上 2.5 單位以內才看得到
+FOOT = 1.15
 import sys, math, os
 if sys.argv[1] == 'webp':
     # 縮小、轉 webp；有夕陽的先在後面墊一圈光暈
@@ -9,7 +11,7 @@ if sys.argv[1] == 'webp':
     from PIL import Image
     im = Image.open(sys.argv[2]).convert('RGBA'); W = 1206; im = im.resize((W, round(W * im.height / im.width)), Image.LANCZOS); H = im.height
     if len(sys.argv) > 4:
-        u = W / 12; y, x = np.mgrid[0:H, 0:W].astype(float); sx, sy = W * float(sys.argv[4]), H - 1.10 * u
+        u = W / 12; y, x = np.mgrid[0:H, 0:W].astype(float); sx, sy = W * float(sys.argv[4]), H - (.80 + FOOT) * u
         t = np.clip(np.hypot((x - sx) / (5.2 * u), (y - sy) / (2.3 * u)), 0, 1); a = (1 - t) ** 1.25 * .95; a[y > sy + .06 * u] = 0
         k = np.clip(t * 1.3, 0, 1)[..., None]; rgb = np.array([255, 158, 84.]) * (1 - k) + np.array([240, 150, 170.]) * k
         g = Image.fromarray(np.dstack([rgb, a * 255]).astype('uint8'), 'RGBA'); g.alpha_composite(im); im = g
@@ -33,6 +35,16 @@ GREEN = C('green', (.24, .47, .27)); GREEN2 = C('green2', (.40, .60, .38)); CREA
 RED = C('red', (.68, .10, .06)); ORANGE = C('orange', (.84, .32, .08)); BLUE = C('blue', (.14, .33, .72)); SKY = C('sky', (.42, .62, .82)); SAND = C('sand', (.78, .62, .42))
 PINK = C('pink', (.85, .48, .42)); YEL = C('yel', (.88, .64, .16)); GREY = C('grey', (.55, .58, .62)); GLASS = C('glass', (.10, .24, .30)); BROWN = C('brown', (.36, .20, .11)); BRICK = C('brick', (.62, .24, .14)); FLAME = C('flame', (.85, .20, .06))
 
+def rampmat(name, stops, axis=1, rough=.28):
+    """依位置漸層的材質（水面、夕陽）"""
+    m = mat(name, (1, 1, 1), rough, .2); nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    g = nt.nodes.new('ShaderNodeNewGeometry'); sp = nt.nodes.new('ShaderNodeSeparateXYZ'); mr = nt.nodes.new('ShaderNodeMapRange'); cr = nt.nodes.new('ShaderNodeValToRGB')
+    nt.links.new(g.outputs['Position'], sp.inputs[0]); nt.links.new(sp.outputs[axis], mr.inputs[0]); mr.inputs[1].default_value = stops[0][0]; mr.inputs[2].default_value = stops[-1][0]
+    nt.links.new(mr.outputs[0], cr.inputs[0]); nt.links.new(cr.outputs[0], b.inputs['Base Color']); a, z = stops[0][0], stops[-1][0]
+    for i, (v, c) in enumerate(stops):
+        t = (v - a) / (z - a); e = cr.color_ramp.elements[0] if i == 0 else cr.color_ramp.elements[1] if i == len(stops) - 1 else cr.color_ramp.elements.new(t); 
+        e.position = t; e.color = (*c, 1)
+    return m
 def ball(x, y, z, a, b, c, m):
     me = bpy.data.meshes.new('ball'); bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=40, radius=1)
     for f in bm.faces: f.smooth = True
@@ -45,6 +57,9 @@ def path(pts, r, m, closed=False):
     s = cu.splines.new('POLY'); s.points.add(len(pts) - 1); s.use_cyclic_u = closed
     for a, b in zip(s.points, pts): a.co = (*b, 1)
     return add('path', cu, m)
+def ground(y0, y1, near, far):
+    """地面：近的（畫面底）到遠的顏色漸層"""
+    me = bpy.data.meshes.new('gr'); me.from_pydata([(-9, y0, 0), (9, y0, 0), (9, y1, 0), (-9, y1, 0)], [], [(0, 1, 2, 3)]); add('ground', me, rampmat('ground', [(y0 * .6, near), (y1, far)], rough=.8))
 def tree(x, y, s=1, m=GREEN2):
     rod((x, y, 0), (x, y, .45 * s), .05 * s, BROWN); ball(x, y, .62 * s, .32 * s, .32 * s, .36 * s, m)
 def cloud(x, z, s=1, y=5):
@@ -118,16 +133,6 @@ def poinciana(x, y, s):
 
 # ===== 台中：高美濕地 =====
 EL = 6   # 相機往下看的角度
-def rampmat(name, stops, axis=1, rough=.28):
-    """依位置漸層的材質（水面、夕陽）"""
-    m = mat(name, (1, 1, 1), rough, .2); nt = m.node_tree; b = nt.nodes['Principled BSDF']
-    g = nt.nodes.new('ShaderNodeNewGeometry'); sp = nt.nodes.new('ShaderNodeSeparateXYZ'); mr = nt.nodes.new('ShaderNodeMapRange'); cr = nt.nodes.new('ShaderNodeValToRGB')
-    nt.links.new(g.outputs['Position'], sp.inputs[0]); nt.links.new(sp.outputs[axis], mr.inputs[0]); mr.inputs[1].default_value = stops[0][0]; mr.inputs[2].default_value = stops[-1][0]
-    nt.links.new(mr.outputs[0], cr.inputs[0]); nt.links.new(cr.outputs[0], b.inputs['Base Color']); a, z = stops[0][0], stops[-1][0]
-    for i, (v, c) in enumerate(stops):
-        t = (v - a) / (z - a); e = cr.color_ramp.elements[0] if i == 0 else cr.color_ramp.elements[1] if i == len(stops) - 1 else cr.color_ramp.elements.new(t); 
-        e.position = t; e.color = (*c, 1)
-    return m
 def windmill(x, y, h, L, a0, r=1):
     """高美濕地的白色風機：柱子、機艙、三片葉片"""
     lathe('t', [(0, 0, 0), (.085 * r, 0, .02), (.045 * r, h, .02), (0, h, 0)], WHITE, seg=40, loc=(x, y, 0))
@@ -157,28 +162,30 @@ def lighthouse(x, y, s=1):
     lathe('l', [(0, 0, 0), (.31, 0, .02), (.31, .06, .02), (0, .06, 0)], WHITE, seg=48, loc=(x, y, z)); lathe('l', [(0, 0, 0), (.16, 0, .02), (.16, .22, .02), (0, .22, 0)], GLASS, seg=48, loc=(x, y, z + .06)); lathe('l', [(0, 0, 0), (.21, 0, .02), (.05, .17, .03), (0, .19, 0)], RED, seg=48, loc=(x, y, z + .27))
 def wetland(sunx):
     global PLANK, PLANK2, EL
-    EL = 11; PLANK = C('plank', (.66, .42, .24)); PLANK2 = C('plank2', (.58, .35, .19))
+    EL = 8; PLANK = C('plank', (.66, .42, .24)); PLANK2 = C('plank2', (.58, .35, .19))
     WATER = rampmat('water', [(-1.2, (.50, .62, .86)), (1.8, (.92, .60, .62)), (5.2, (1.0, .47, .20))])
-    me = bpy.data.meshes.new('w'); me.from_pydata([(-9, -3, 0), (9, -3, 0), (9, 5.2, 0), (-9, 5.2, 0)], [], [(0, 1, 2, 3)]); add('water', me, WATER)
+    me = bpy.data.meshes.new('w'); me.from_pydata([(-9, -12, 0), (9, -12, 0), (9, 5.2, 0), (-9, 5.2, 0)], [], [(0, 1, 2, 3)]); add('water', me, WATER)
     SUN = rampmat('sun', [(-.5, (1.0, .30, .10)), (.9, (1.0, .66, .16))], 2, .5); SUN.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, .45, .12, 1); SUN.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = .35
     ball(sunx, 8, -.42, .80, .80, .80, SUN)
     GLOW = C('glow', (1.0, .80, .48)); GLOW.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, .7, .35, 1); GLOW.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = .3
     for y, w, dx in ((4.85, 1.35, 0), (4.25, 1.05, .10), (3.6, 1.20, -.08), (2.9, .82, .08), (2.1, .95, -.04), (1.3, .55, .06), (.5, .66, -.03)): rbox('g', w, .26, .03, .012, GLOW, loc=(sunx + dx, y, .01))
 HH = 5.6
 if CITY == 'taipei':
-    for x, a, c, m in ((-5.2, 2.6, 1.5, GREEN), (-1.6, 3.2, 2.1, GREEN2), (3.6, 3.0, 1.5, GREEN), (6.4, 2.2, 1.9, GREEN2)): ball(x, 7, 0, a, 1.5, c, m)
-    group(taipei, 1.55, .2, 2.08, 1.28, -32); group(ferris, -4.35, .3, 0, 1.12, 14); group(grand, -1.45, -.3, 0, .98, 8); group(bridge, 4.75, -.2, 0, .86, -8)
-    block(-2.95, 2.0, .85, 2.3, SKY, 3, 6); block(-.35, 2.2, .8, 2.75, SAND, 3, 7); block(3.05, 1.8, .85, 2.2, PINK, 3, 6); block(4.05, 2.4, .8, 1.75, YEL, 3, 4); block(5.5, 2.4, .9, 2.4, SKY, 3, 6)
-    for x, s in ((-3.2, .8), (.45, .9), (2.75, .85), (3.1, .65), (-5.75, .9), (5.95, .7)): tree(x, -.9, s)
-    cloud(-2.9, 4.1, .9); cloud(4.3, 3.7, 1.05); cloud(-.3, 4.9, .6)
+    ground(-20, 3.2, (.50, .60, .46), (.46, .66, .44))
+    for x, a, c, m in ((-5.2, 2.6, .75, GREEN), (-1.6, 3.4, 1.15, GREEN2), (3.4, 3.0, .80, GREEN), (6.4, 2.2, 1.0, GREEN2)): ball(x, 7, 0, a, 1.5, c, m)
+    group(taipei, 1.75, .2, 1.24, .765, -32); group(ferris, -4.55, .3, 0, .88, 14); group(grand, -1.75, -.3, 0, .86, 8); group(bridge, 4.55, -.2, 0, .86, -8)
+    for x, y, w, h, m, r_ in ((-5.75, 2.2, .75, 1.35, PINK, 4), (-3.35, 2.0, .80, 1.65, SKY, 5), (-.15, 2.2, .78, 1.80, SAND, 5), (.62, 2.6, .72, 1.40, PINK, 4), (2.90, 1.8, .80, 1.60, PINK, 5), (3.72, 2.4, .76, 1.25, YEL, 4), (5.35, 2.4, .85, 1.75, SKY, 5)): block(x, y, w, h, m, 3, r_)
+    for x, s in ((-3.35, .72), (.15, .78), (.62, .60), (2.72, .75), (3.05, .58), (-5.75, .8), (5.95, .65)): tree(x, -.9, s)
+    cloud(-3.3, 2.15, .5); cloud(3.6, 2.0, .55)
 elif CITY == 'taichung':
     # 高美濕地的夕陽：風機、木棧道、高美燈塔
     wetland(-.35)
     ball(4.9, 3.6, -.03, 1.7, 1.5, .20, GREEN2); lighthouse(4.75, 3.2, 1); tree(5.6, 3.0, .7); tree(4.05, 3.1, .5)
-    for x, y, h, L, a, r_ in ((-5.3, 4.5, 1.42, .78, 100, 1.1), (-3.95, 4.7, 1.24, .68, 50, 1), (-2.75, 4.85, 1.08, .60, 15, .9), (-1.75, 5.0, .92, .50, 80, .8), (1.15, 5.0, .92, .50, 40, .8), (2.15, 4.85, 1.08, .60, 105, .9), (3.3, 4.7, 1.24, .68, 70, 1)): windmill(x, y, h, L, a, r_)
-    walk((-5.6, -.8), (-1.3, 3.2)); peg(-3.35, 1.4, RED); peg(-3.0, 1.62, SKY); peg(-2.05, 2.55, YEL, .85); peg(-4.4, .35, WHITE)
+    for x, y, h, L, a, r_ in ((-5.3, 4.5, 1.16, .68, 100, 1.05), (-3.95, 4.7, 1.06, .61, 50, .95), (-2.75, 4.85, .93, .54, 15, .85), (-1.75, 5.0, .80, .46, 80, .75), (1.15, 5.0, .80, .46, 40, .75), (2.15, 4.85, .93, .54, 105, .85), (3.3, 4.7, 1.06, .61, 70, .95)): windmill(x, y, h, L, a, r_)
+    walk((-7.0, -2.1), (-1.3, 3.2)); peg(-3.35, 1.4, RED); peg(-3.0, 1.62, SKY); peg(-2.05, 2.55, YEL, .85); peg(-4.4, .35, WHITE)
     for x, y, s_ in ((-5.5, 2.2, .9), (-2.2, .2, 1.0), (.9, .3, .85), (2.7, .9, 1.0), (1.7, 2.7, .6), (5.3, .4, 1.0), (-4.7, 2.9, .6), (3.7, 1.9, .7), (-.6, 1.6, .55)): sedge(x, y, s_)
 else:
+    ground(-20, 3.2, (.62, .55, .45), (.80, .66, .48))
     for x, a, c, m in ((-5.0, 3.0, .9, GREEN2), (0, 4.0, 1.2, GREEN), (5.2, 3.0, .95, GREEN2)): ball(x, 7, 0, a, 1.5, c, m)
     group(temple, -.10, 0, 1.52, 1.15, -18); group(fort, -3.95, .5, 0, .98, 12); group(chimei, 3.75, .7, 0, .98, -8)
     poinciana(-2.15, -.5, .95); poinciana(5.65, -.5, .85); poinciana(1.95, -.2, .80)
@@ -188,7 +195,7 @@ else:
 
 bpy.context.view_layer.update()
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link(cam); sc.camera = cam
-cam.data.type = 'ORTHO'; cam.data.ortho_scale = 12.0; el = radians(EL); tgt = Vector((0, 0, HH / 2 - .1)); cam.data.clip_end = 200
+cam.data.type = 'ORTHO'; cam.data.ortho_scale = 12.0; el = radians(EL); tgt = Vector((0, 0, HH / 2 - .1 - FOOT / 2 / cos(el))); cam.data.clip_end = 200
 cam.location = tgt + Vector((0, -40 * cos(el), 40 * sin(el))); cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
 def area(loc, size, power, to=(0, 0, 1)):
     l = bpy.data.lights.new('a', 'AREA'); l.shape = 'DISK'; l.size = size; l.energy = power
@@ -198,6 +205,6 @@ w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .55
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SP; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4
 sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'
-sc.render.resolution_x = WPX; sc.render.resolution_y = round(WPX * HH / 12)
+sc.render.resolution_x = WPX; sc.render.resolution_y = round(WPX * (HH + FOOT) / 12)
 sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; sc.render.filepath = OUTF
 bpy.ops.render.render(write_still=True)
