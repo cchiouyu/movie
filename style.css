@@ -737,6 +737,7 @@ main { padding-left: 14px; padding-right: 14px; }
 .hcard .hc-ico { display: block; width: 34px; right: 12px; top: 12px; filter: brightness(0); opacity: .8; }
 .hcard .hc-t { padding-right: 38px; } .hcard .hc-d { padding-right: 20px; }
 .hcard.on .hc-ico { filter: brightness(0) invert(1); }
+.hcard .hc-ico.brand { width: auto; height: 27px; max-width: 46px; }   /* 選影城的品牌標誌 */
 .bo-list { margin-top: 12px; }
 .rate-item.pcard .poster { border-radius: 0; box-shadow: none; }
 .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

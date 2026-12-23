@@ -87,6 +87,7 @@ const state = {
   slot: 'soon',      // 時段區
   from: 19, to: 23,  // 時段區：自訂
   halls: [],        // 特殊廳區（可多選）
+  brands: [],       // 影城區：選中的品牌（可多選）
   hallCat: null,
   minRating: 7,      // 評價區
   hotAll: false,
@@ -127,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.57.0';
+const APP_VERSION = '1.58.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1247,6 +1248,9 @@ function renderFilmView() {
 
 /* ----- 第二區：找影城 ----- */
 const BRANDS = [[/威秀|MUVIE/i, '威秀'], [/秀泰/, '秀泰'], [/新光/, '新光'], [/in89/i, 'in89'], [/國賓/, '國賓'], [/喜樂時代/, '喜樂時代'], [/美麗華/, '美麗華'], [/美麗新/, '美麗新']];
+const BRAND_ORDER = [...BRANDS.map(([, b]) => b), '其他影城'];
+// 影城標誌的細線條版（照官網標誌重畫，跟特殊廳的圖示同一種風格）
+const BRAND_IMG = { 威秀: 'vieshow', 秀泰: 'showtime', 新光: 'shinkong', in89: 'in89', 國賓: 'ambassador', 喜樂時代: 'century', 美麗華: 'miramar', 美麗新: 'miranew' };
 const brandOf = name => (BRANDS.find(([re]) => re.test(name)) || [, '其他影城'])[1];
 function renderTheaterView() {
   const wait = needData();
@@ -1266,11 +1270,16 @@ function renderTheaterView() {
         <span class="chev">›</span></button>`;
     const groups = new Map();
     for (const x of items.filter(x => x.mine.length)) (groups.get(brandOf(x.th.name)) || groups.set(brandOf(x.th.name), []).get(brandOf(x.th.name))).push(x);
-    const order = ['威秀', '秀泰', '新光', 'in89', '國賓', '喜樂時代', '美麗華', '美麗新', '其他影城'];
     const none = items.filter(x => !x.mine.length);
-    return order.filter(b => groups.has(b)).map(b => `<div class="section-label">${b}</div>
+    // 品牌做成跟特殊廳一樣的卡片，可多選；一個都沒選就全部列出來
+    const order = BRAND_ORDER.filter(b => groups.has(b));
+    const picked = state.brands.filter(b => order.includes(b));
+    const cards = order.length < 2 ? '' : `<div class="hall-cards">${order.map(b => { const g = groups.get(b); return `<button class="hcard ${picked.includes(b) ? 'on' : ''}" data-action="brand" data-brand="${esc(b)}">
+        ${BRAND_IMG[b] ? `<img class="hc-ico brand" src="assets/ui/brand-${BRAND_IMG[b]}.svg" alt="" aria-hidden="true">` : ''}
+        <span class="hc-t">${esc(b)}</span><span class="hc-d">${g.length} 間影城</span><span class="hc-n">今天還有 ${g.reduce((n, x) => n + x.todayN, 0)} 場</span></button>`; }).join('')}</div>`;
+    return cards + order.filter(b => !picked.length || picked.includes(b)).map(b => `<div class="section-label">${b}</div>
         <div class="list">${groups.get(b).sort((a, c) => a.th.name.localeCompare(c.th.name, 'zh-Hant')).map(row).join('')}</div>`).join('')
-      + (none.length ? `<div class="section-label">暫無場次</div><div class="list">${none.map(row).join('')}</div>` : '')
+      + (none.length && !picked.length ? `<div class="section-label">暫無場次</div><div class="list">${none.map(row).join('')}</div>` : '')
       + CREDIT;
   }
   const th = ST.data.theaterById[state.th];
@@ -2323,6 +2332,7 @@ document.addEventListener('click', e => {
     state.halls = hs.includes(k) ? hs.filter(x => x !== k) : [...hs, k];
     render();
   }
+  else if (act === 'brand') { const b = a.dataset.brand, bs = state.brands; state.brands = bs.includes(b) ? bs.filter(x => x !== b) : [...bs, b]; render(); }
   else if (act === 'hall-cat') { if (state.hallCat !== a.dataset.cat) state.halls = []; state.hallCat = a.dataset.cat; render(); }
   else if (act === 'min-rating') { state.minRating = +a.dataset.v; render(); }
   else if (act === 'soon-tab') { state.soonTab = a.dataset.v; render(); window.scrollTo(0, 0); }
