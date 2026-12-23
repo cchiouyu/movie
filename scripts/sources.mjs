@@ -5,7 +5,7 @@
 const UA = 'Mozilla/5.0 (personal showtime viewer; low frequency)';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function fetchText(url, rest = 800) {
+export async function fetchText(url, rest = 800) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
@@ -23,7 +23,7 @@ async function fetchText(url, rest = 800) {
 }
 
 // 透過台灣機房的代抓服務（relay/）抓擋國外主機的網站；沒設定就丟錯，主程式會退回開眼
-async function fetchRelay(url, { method = 'GET', form } = {}) {
+export async function fetchRelay(url, { method = 'GET', form } = {}) {
   const relay = process.env.RELAY_URL, token = process.env.RELAY_TOKEN;
   if (!relay || !token) throw new Error('沒有設定 RELAY_URL／RELAY_TOKEN');
   let lastErr;
@@ -47,7 +47,7 @@ async function fetchRelay(url, { method = 'GET', form } = {}) {
   throw lastErr;
 }
 
-const text = s => String(s)
+export const text = s => String(s)
   .replace(/<[^>]+>/g, ' ')
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'")

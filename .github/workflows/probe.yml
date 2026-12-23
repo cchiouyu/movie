@@ -1,47 +1,28 @@
 name: 連線測試
 
-# 只能手動執行：測試 GitHub 主機連不連得到各影城網站，
-# 結果列在執行頁面的 Summary，抓到的網頁存到 probe-results 分支（不影響 App）
+# 只能手動執行：試跑特殊廳票價（不提交、不影響 App）
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
-      - name: 測試各影城網站
-        run: |
-          mkdir -p probe
-          echo "| 網站 | 結果 | HTTP | 大小 | 說明 |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
-          while read -r name url; do
-            [ -z "$name" ] && continue
-            out=$(curl -sSL -m 30 -A "Mozilla/5.0" -o "probe/$name.html" \
-              -w "%{http_code} %{size_download} %{url_effective}" "$url" 2> "probe/$name.err") || true
-            code=$(echo "$out" | cut -d' ' -f1)
-            size=$(echo "$out" | cut -d' ' -f2)
-            final=$(echo "$out" | cut -d' ' -f3)
-            err=$(tr '\n' ' ' < "probe/$name.err" | head -c 150)
-            if [ "${code:-000}" -ge 200 ] 2>/dev/null && [ "$code" -lt 400 ] && [ "${size:-0}" -gt 1000 ]; then ok="✅ 連得上"; else ok="❌ 連不上"; fi
-            echo "$name $ok HTTP=$code size=$size final=$final $err"
-            echo "| $name | $ok | ${code:-} | ${size:-0} | ${err:-$final} |" >> "$GITHUB_STEP_SUMMARY"
-            sleep 1
-          done <<'EOF'
-          新光Gist https://api.github.com/gists/42f24f5c44b10f1ea31b5e77d6183908
-          EOF
-
-      - name: 把抓到的網頁存到 probe-results 分支
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node scripts/prices.mjs
+          cat data/prices.json
+          echo "== 再跑一次，應該完全一樣"
+          cp data/prices.json /tmp/a.json
+          node scripts/prices.mjs
+          diff /tmp/a.json data/prices.json && echo 一樣
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cd probe
-          git init -q
-          git checkout -q -b probe-results
-          git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "連線測試結果 $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" probe-results
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
