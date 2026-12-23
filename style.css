@@ -899,9 +899,11 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 /* ----- 分享圖卡：選要放的場次 ----- */
 #share-sheet { bottom: calc(0px - var(--vgap, 0px)); z-index: 895; }
 #share-sheet .area-panel { display: flex; flex-direction: column; max-height: min(82%, 720px); padding-bottom: calc(12px + max(env(safe-area-inset-bottom), 12px)); }
+#share-sheet .area-grab { flex: none; }
 #share-sheet h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex: none; }
 #share-sheet h2 small { font-size: 14px; font-weight: 500; color: #77777d; }
-.sh-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: #fff; border-radius: 22px; }
+#share-sheet .sh-dates { flex: none; margin: 0 -14px 12px; padding: 0 30px 0 14px; touch-action: pan-x; overscroll-behavior-x: contain; }
+.sh-list { flex: 0 1 auto; min-height: 0; margin-bottom: 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: #fff; border-radius: 22px; }
 .sh-row + .sh-row { border-top: 1px solid #ececee; }
 .sh-th { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
 .sh-th b { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; }
@@ -913,7 +915,7 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .sh-halls { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 14px 13px 50px; }
 .sh-halls .chip { background: #f1f1f3; box-shadow: none; min-height: 34px; padding: 6px 13px; font-size: 14px; }
 .sh-halls .chip.on { background: #0c0c0d; }
-.sh-go { flex: none; width: 100%; margin-top: 12px; }
+.sh-go { flex: none; width: 100%; margin-top: auto; }
 @media (max-width: 360px) { .area-pic { height: 100px; } .area-pic img { height: 88px; max-width: 74px; } .area-grid { gap: 7px; } }
 @media (prefers-reduced-motion: reduce) { .area-mask, .area-panel { transition: none; } }
 

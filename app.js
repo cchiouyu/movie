@@ -129,7 +129,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.63.1';
+const APP_VERSION = '1.63.2';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -463,15 +463,15 @@ function detailHTML(d) {
 // 對方沒有 TMDB 金鑰，傳連結打開看不到內容，所以傳圖。
 // 打開介紹頁後先在背景畫好，按分享就能馬上叫出選單（iPhone 規定要在點下去的當下叫）
 // 這部片在這一區有場次時，先選要放哪幾間影城、哪種廳（全放會長到看不清楚）；選過的會記住，下次直接打勾
-const SC = { info: null, key: '', blob: null, timer: 0, busy: false, sel: {}, selKey: '', saved: load(LS.share, {}), img: new Map() };
+const SC = { info: null, key: '', blob: null, timer: 0, busy: false, date: null, wish: {}, sel: {}, selKey: '', saved: load(LS.share, {}), img: new Map() };
 const SC_PER = 8, SC_ROOM = 9000;      // 一行幾個時間；場次區最多多高（手機的畫布有大小限制）
 const PLAIN_HALL = '一般廳';
 const plainText = h => String(h).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/★/g, '').trim();
-// 這部片在這一區某一天還沒開演的場次，照影城、廳別分好：頁面上選的日期優先，沒有就找最近有場次的那天
+// 這部片在這一區某一天還沒開演的場次，照影城、廳別分好：選單上選的日期，沒選過就用頁面上的日期，那天沒有就找最近有場次的
 function shareAll(fid) {
   const up = fid ? upcomingShows(fid) : [];
   if (!up.length) return null;
-  const date = up.some(s => s.d === ST.date) ? ST.date : up.map(s => s.d).sort()[0];
+  const dates = [...new Set(up.map(s => s.d))].sort(), date = [SC.date, ST.date].find(d => dates.includes(d)) || dates[0];
   const by = new Map();
   for (const s of up) if (s.d === date) { if (!by.has(s.t)) by.set(s.t, []); by.get(s.t).push(s); }
   const pick = sharePick(fid), saved = SC.saved[AREA] || {};
@@ -482,25 +482,30 @@ function shareAll(fid) {
     const halls = [...g.entries()].map(([k, times]) => ({ k, times: [...new Set(times)] })).sort((a, b) => (b.k === PLAIN_HALL) - (a.k === PLAIN_HALL));
     return { id: t, name: ST.data.theaterById[t]?.name || t, n: list.length, from: list[0].time, to: list[list.length - 1].time, halls, top: t === pick ? 2 : saved[t] ? 1 : 0 };
   }).sort((a, b) => b.top - a.top || b.n - a.n);
-  return { date, ths, upd: ST.data.updated };
+  return { date, dates, ths, upd: ST.data.updated };
 }
 // 正在看的那間影城（時刻表的篩選，或從「選影城」點進來）
 const sharePick = fid => (ST.filmId === fid && ST.th !== 'all' && ST.th) || (state.view === 'theater' && state.th) || null;
 // 一開始打勾的：正在看的那間；沒有的話用上次選的（'*'＝整間都選）
+// wish 是想要的（換日期也留著），sel 是那一天真的有的
 function shareInit(all) {
-  const key = [AREA, SC.info.fid, all.date].join('|');
-  if (SC.selKey === key) return;
-  SC.selKey = key; SC.sel = {};
-  const pick = sharePick(SC.info.fid), saved = pick && all.ths.some(t => t.id === pick) ? { [pick]: '*' } : SC.saved[AREA] || {};
+  const key = [AREA, SC.info.fid].join('|');
+  if (SC.selKey !== key) {
+    const pick = sharePick(SC.info.fid);
+    SC.selKey = key;
+    SC.wish = pick && all.ths.some(t => t.id === pick) ? { [pick]: '*' } : { ...(SC.saved[AREA] || {}) };
+  }
+  SC.sel = {};
   for (const t of all.ths) {
-    const v = saved[t.id], ks = t.halls.map(h => h.k).filter(k => v === '*' || v?.includes(k));
-    if (v && ks.length) SC.sel[t.id] = ks;
+    const v = SC.wish[t.id], ks = v ? t.halls.map(h => h.k).filter(k => v === '*' || v.includes(k)) : [];
+    if (ks.length) SC.sel[t.id] = ks;
   }
 }
 // 圖卡要放的場次：只留打勾的
 function shareShows(fid) {
   const all = shareAll(fid);
   if (!all) return null;
+  shareInit(all);
   const pickd = all.ths.filter(t => SC.sel[t.id]).map(t => ({ name: t.name, halls: t.halls.filter(h => SC.sel[t.id].includes(h.k)) })).filter(t => t.halls.length);
   if (!pickd.length) return null;
   const ths = [], any = f => ths.some(t => t.halls.some(h => h.times.some(f)));
@@ -689,7 +694,8 @@ function renderShareSheet() {
   const html = `<div class="area-mask" data-action="share-close"></div>
     <div class="area-panel" role="dialog" aria-modal="true" aria-label="選擇要分享的場次">
       <span class="area-grab" aria-hidden="true"></span>
-      <h2>要放哪些場次<small>${areaName()} ${dateLabel(all.date)}</small></h2>
+      <h2>要放哪些場次<small>${areaName()}</small></h2>
+      <div class="chips sh-dates">${all.dates.map(d => `<button class="chip ${d === all.date ? 'on' : ''}" data-action="share-date" data-date="${d}" aria-pressed="${d === all.date}">${dateLabel(d)}</button>`).join('')}</div>
       <div class="sh-list">${all.ths.map(t => { const s = SC.sel[t.id] || [];
         return `<div class="sh-row ${s.length ? 'on' : ''}">
           <button class="sh-th" data-action="share-th" data-th="${esc(t.id)}" aria-pressed="${!!s.length}">${ck}<span class="grow"><b>${esc(t.name)}</b><small>${t.n} 場・${t.from === t.to ? t.from : `${t.from}–${t.to}`}${t.halls.length === 1 && t.halls[0].k !== PLAIN_HALL ? `・${esc(t.halls[0].k)}` : ''}</small></span></button>
@@ -697,7 +703,11 @@ function renderShareSheet() {
         </div>`; }).join('')}</div>
       <button class="btn sh-go" data-action="share-go">${ico('share')} ${on.length ? `分享 ${on.length} 間影城・${n} 場` : '分享，不放場次'}</button>
     </div>`;
-  if ($('.area-panel', el)) patchHTML(el, html); else el.innerHTML = html;
+  const panel = $('.area-panel', el);
+  if (!panel) { el.innerHTML = html; return; }
+  const h0 = panel.offsetHeight;
+  patchHTML(el, html);
+  panel.style.minHeight = h0 + 'px';      // 換到影城比較少的日期時，選單不要忽高忽低
 }
 function openShare() {
   const el = $('#share-sheet');
@@ -705,8 +715,11 @@ function openShare() {
   navPush({ ...navCur(), share: 1 });
   clearTimeout(shareTimer);
   el.hidden = false; el.innerHTML = '';
+  SC.date = null;                 // 每次打開都從頁面上的日期開始
   renderShareSheet();
   el.offsetHeight;
+  const dc = $('.sh-dates', el), dn = $('.sh-dates .on', el);
+  if (dn) dc.scrollLeft = dn.offsetLeft - dc.offsetLeft - 14;
   el.classList.add('show');
   shareImgs(SC.info.poster);
   prepShare();
@@ -725,13 +738,19 @@ function backShare() {
   closeShare();
   if (pushed) history.back();
 }
+function sharePickDate(d) {
+  SC.date = d;
+  renderShareSheet();
+  $('#share-sheet .sh-list').scrollTop = 0;
+  prepShare();
+}
 // 點影城＝整間選或不選；點廳別＝只切換那一種廳
 function shareToggle(t, hall) {
   const th = shareAll(SC.info?.fid)?.ths.find(x => x.id === t);
   if (!th) return;
   const cur = SC.sel[t] || [];
   const next = hall ? (cur.includes(hall) ? cur.filter(k => k !== hall) : [...cur, hall]) : cur.length ? [] : th.halls.map(h => h.k);
-  if (next.length) SC.sel[t] = next; else delete SC.sel[t];
+  if (next.length) SC.wish[t] = next.length === th.halls.length ? '*' : next; else delete SC.wish[t];
   renderShareSheet();
   prepShare();
 }
@@ -961,7 +980,7 @@ function dragToClose(el, isOpen, back) {
   let d = null, moved = false;
   el.addEventListener('pointerdown', e => {
     moved = false;
-    if (e.button > 0 || !e.isPrimary || !isOpen() || e.target.closest('.sh-list')) return;   // 影城清單自己要能捲
+    if (e.button > 0 || !e.isPrimary || !isOpen() || e.target.closest('.sh-list, .sh-dates')) return;   // 影城清單、日期自己要能捲
     d = { id: e.pointerId, y: e.clientY, dy: 0, h: $('.area-panel', el).offsetHeight, v: 0, py: e.clientY, pt: e.timeStamp };
   });
   window.addEventListener('pointermove', e => {
@@ -2643,6 +2662,7 @@ document.addEventListener('click', e => {
   else if (act === 'share-film' || act === 'share-go') shareFilm();
   else if (act === 'share-th') shareToggle(a.dataset.th);
   else if (act === 'share-hall') shareToggle(a.dataset.th, a.dataset.hall);
+  else if (act === 'share-date') sharePickDate(a.dataset.date);
   else if (act === 'share-close') backShare();
   else if (act === 'film-info') openFilmInfo(a.dataset.film, a.dataset.fallback === 'st');
   else if (act === 'open-st') openShowtimes(a.dataset.film, true, { date: a.dataset.date, th: a.dataset.th, ver: a.dataset.ver });
