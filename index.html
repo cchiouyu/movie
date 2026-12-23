@@ -16,6 +16,14 @@
   <meta name="apple-mobile-web-app-title" content="電影查詢" />
   <meta name="theme-color" content="#f3f3f2" />
 
+  <!-- 從手機主畫面打開才是 App；用瀏覽器打開只顯示「加到主畫面」的教學（install.js），app.js 和資料都不會載入 -->
+  <script>
+    var APP = navigator.standalone || ['standalone', 'minimal-ui'].some(function (m) { return matchMedia('(display-mode: ' + m + ')').matches; });
+    var BOOT = APP ? ['vendor/s2t.js?v=1', 'app.js?v=129'] : ['install.js?v=1'];
+    if (!APP) document.documentElement.className = 'web';
+    BOOT.forEach(function (u) { document.write('<link rel="preload" as="script" href="' + u + '">'); });
+  </script>
+  <style>.web body > :not(#install) { display: none !important; }</style>
   <link rel="stylesheet" href="style.css?v=86" />
 </head>
 <body>
@@ -68,7 +76,6 @@
   <!-- 分享圖卡：選要放的場次 -->
   <section id="share-sheet" hidden></section>
 
-  <script src="vendor/s2t.js?v=1"></script>
-  <script src="app.js?v=128"></script>
+  <script>BOOT.forEach(function (u) { document.write('<script src="' + u + '"><\/script>'); });</script>
 </body>
 </html>

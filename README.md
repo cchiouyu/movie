@@ -1,6 +1,6 @@
 # 電影查詢
 
-個人使用的電影查詢網頁 App（PWA），可加入 iPhone 主畫面使用。
+個人使用的電影查詢網頁 App（PWA），加到手機主畫面（iPhone、Android）使用。
 
 首頁點標題（「台中電影 ⌄」）選擇區域：**台北（含新北）、台中、台南**，記在手機裡，整個 App 都跟著變；票房和經典榜是全國資料，不受影響。
 
@@ -19,8 +19,14 @@
 
 ## 使用方式
 
-1. 用 iPhone Safari 開啟網址，按「分享 → 加入主畫面」
-2. 打開就能用，不用做任何設定
+1. 用手機的瀏覽器開啟網址，照畫面上的教學加到主畫面
+2. 從主畫面的圖示打開就能用，不用做任何設定
+
+用瀏覽器打開只會看到教學頁（`install.js`），App 和資料都不會載入。由 `index.html` 開頭那段判斷：`navigator.standalone`（iPhone）或 display-mode 是 standalone／minimal-ui（Android、電腦）才載入 `app.js`。要在電腦上看 App，用 Chrome 網址列的安裝鈕裝起來，或用 `chrome --app=網址` 打開。
+
+- iPhone、Android 分兩頁，自動選好；iPhone 第一步依 Safari 版本換圖（分享鈕每一代位置不同）
+- 從 LINE 點開會自動換到手機的瀏覽器（網址加 `?openExternalBrowser=1`，LINE 官方的參數）；其他 App 裡打開的會教怎麼換
+- Android 的 Chrome 允許時，下面會多一顆直接安裝的按鈕；電腦多一個 QR Code
 
 右上角的設定鈕先隱藏了（不用金鑰之後用不到，`index.html` 的 `#btn-settings` 拿掉 `hidden` 就會回來）。設定頁可以填自己的 TMDB 金鑰（不填也沒關係）：填了的話，剛公布、GitHub 還沒抓到的片會直接去 TMDB 查。金鑰只存在那支手機的瀏覽器裡，可以用 QR Code、連結或設定碼搬到另一支手機。
 
@@ -68,6 +74,7 @@
 
 - `index.html`：頁面骨架
 - `app.js`：所有功能
+- `install.js`：用瀏覽器打開時的「加到主畫面」教學頁（樣式也在裡面，不用 `style.css`）
 - `style.css`：樣式
 - `scripts/scrape.mjs`：場次抓取程式（開眼、秀泰）
 - `scripts/sources.mjs`：其他影城官網的場次解析
@@ -81,7 +88,7 @@
 電影資料來自 TMDB。This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 版本號
-每次推上去都要同時更新：`app.js` 的 `APP_VERSION`、`version.json`、`index.html` 裡 `app.js?v=` / `style.css?v=` 的參數。
+每次推上去都要同時更新：`app.js` 的 `APP_VERSION`、`version.json`、`index.html` 裡 `app.js?v=` / `style.css?v=` / `install.js?v=` 的參數（有改到的才要換）。
 App 打開、回到前景、回首頁時會讀 `version.json`（加時間參數繞過 GitHub Pages 快取），發現新版就換網址重新載入一次。
 
 ## 補充評分（找好評）
