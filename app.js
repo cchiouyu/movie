@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.62.2';
+const APP_VERSION = '1.62.3';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -1599,12 +1599,11 @@ function renderSoonView() {
     loadSoon();
     loadSoonInfo();
     const t = today();
-    // 已經在這一區場次裡的片不重複列
-    const have = new Set(ST.data.films.map(f => RT.cache[f.id]?.id).filter(Boolean));
-    items = (SOON.list || []).filter(m => m.release_date > t && !have.has(m.id)).map(m => ({ d: m.release_date, m, html: () => soonCard(m, fmt(m.release_date)) }));
+    // 全台同一份清單：已經開賣的片也照列（以前會扣掉這一區有場次的片，換城市數量就不一樣）
+    items = (SOON.list || []).filter(m => m.release_date > t).map(m => ({ d: m.release_date, m, html: () => soonCard(m, fmt(m.release_date)) }));
     if (!items.length) body = SOON.list ? '<div class="empty">目前沒有其他即將上映的片</div>'
       : SOON.error ? `<p class="hint" style="color:var(--red)">${esc(errText(SOON.error))}</p>` : '<div class="spinner"></div>';
-    hint = `日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。分級通常上映前一兩週才公布，還查不到的標「尚未分級」。已經有${areaName()}場次的片不列在這一頁。`;
+    hint = `日期是 TMDB 的台灣上映日期，可能會再變動，點了看電影介紹。分級通常上映前一兩週才公布，還查不到的標「尚未分級」。這份清單全台相同，已經開賣的片點進去可以看${areaName()}場次。`;
   }
   // 月份：只列有片的月份；選的月份這一頁沒有片時，看最近的月份
   const months = [...new Set(items.map(x => x.d.slice(0, 7)))].sort();
