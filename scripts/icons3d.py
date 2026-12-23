@@ -1,7 +1,7 @@
 # 「小玩具風」立體圖示：用 Blender（pip install bpy）算圖，輸出去背 PNG，再裁邊、縮小、轉成 assets/3d/*.webp
 #   python scripts/icons3d.py <圖示> <輸出的絕對路徑.png> <邊長 px> <取樣數> [metal]
 #   例：放映機（金銅）camera /絕對路徑/camera.png 760 48 metal；獎牌 rankred1 … 460 64 metal；其他 popcorn … 760 48
-#   圖示：camera seat glasses popcorn clapper clock star fire、rankred1~3（另有 rankblue、ranknum 兩款備用）
+#   圖示：camera seat screenx popcorn clapper clock star fire、rankred1~3（另有 rankblue、ranknum、glasses 備用）
 # 造型、顏色、燈光的規則寫在 CLAUDE.md
 import bpy, math, sys, mathutils
 from math import pi, sin, cos, radians
@@ -458,7 +458,46 @@ def temple():
     lathe('pearl', [(0, 0, 0), (.10, .02, .05), (.13, .12, .08), (.05, .28, .04), (0, .33, 0)], Y, loc=(0, 0, z + 2.60))
     return -26, (0, 0, .14), 132
 
-yaw, tg, LENS = {**_rk, 'sauce': sauce, 'temple': temple, 'taipei': taipei, 'fire': fire, 'clock': clock, 'star': star, 'camera': cam_obj, 'seat': seat, 'glasses': glasses, 'popcorn': popcorn, 'clapper': clapper}[WHAT]()
+def screenx():
+    # 特殊廳：ScreenX 那種正面＋左右兩側的三面環繞銀幕（黑底、從中間往外衝的光束，一路連到側面），前面兩排小紅座椅
+    import tempfile, os
+    from PIL import Image, ImageDraw, ImageFilter
+    W, H, SW, SH, Y, Z, a = 2.24, 1.56, 1.24, 2.10, .62, .62, radians(50)      # 正面寬高、側面寬、側面外緣高（近的那邊比較高）、正面的前後位置和高度、側面往前折的角度
+    k = 2; iw, ih = 1000 * k, 354 * k; im = Image.new('RGB', (iw, ih), (6, 7, 12)); d = ImageDraw.Draw(im); c = (iw / 2, ih * .40); n = 30
+    for i in range(n):
+        t = 2 * pi * (i + .5) / n; w = (.050, .030, .040)[i % 3]; rgb = ((96, 176, 255), (232, 246, 255), (40, 112, 240))[i % 3]; L = 1500 * k
+        d.polygon([(c[0] + 46 * k * cos(t), c[1] + 34 * k * sin(t)), (c[0] + L * cos(t - w), c[1] + L * .62 * sin(t - w)), (c[0] + L * cos(t + w), c[1] + L * .62 * sin(t + w))], fill=rgb)
+    glow = Image.new('L', (iw, ih), 0); ImageDraw.Draw(glow).ellipse((c[0] - 52 * k, c[1] - 52 * k, c[0] + 52 * k, c[1] + 52 * k), fill=255); im.paste((255, 255, 255), (0, 0), glow.filter(ImageFilter.GaussianBlur(20 * k)))
+    fp = os.path.join(tempfile.gettempdir(), f'screenx-{os.getpid()}.png'); im.save(fp)
+    pic = mat('pic', (1, 1, 1), .34, .25); nt = pic.node_tree; tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = bpy.data.images.load(fp); b = nt.nodes['Principled BSDF']; nt.links.new(tx.outputs[0], b.inputs['Base Color']); nt.links.new(tx.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = .30
+    FR = mat('frame', (.050, .052, .060), .42, .2)
+    def panel(w, h0, h1, u0, u1, m0, m1, loc, rot):                          # 寬 w、左右兩邊高 h0／h1 的梯形銀幕；m0／m1 是左右外框的粗細（銀幕相接的那邊細）
+        e = bpy.data.objects.new('p', None); col.objects.link(e); e.parent = root; e.location = loc; e.rotation_euler = (0, 0, rot); rr = lambda m: .13 if m > .07 else .04
+        P = [(0, -h0 / 2, rr(m0)), (w, -h1 / 2, rr(m1)), (w, h1 / 2, rr(m1)), (0, h0 / 2, rr(m0))]; out = fillet([P[-1]] + P + [P[0]])[1:-1]
+        cu = bpy.data.curves.new('f', 'CURVE'); cu.dimensions = '2D'; cu.fill_mode = 'BOTH'; cu.extrude = .05; cu.bevel_depth = .03; cu.bevel_resolution = 10; cu.offset = -.03
+        sp = cu.splines.new('POLY'); sp.points.add(len(out) - 1); sp.use_cyclic_u = True
+        for q, (x, y) in zip(sp.points, out): q.co = (x, y, 0, 1)
+        add('frame', cu, FR, rot=FRONT).parent = e
+        n = 160; vs, uv = [], []; hh = lambda x: (h0 + (h1 - h0) * x / w) / 2 - .075
+        for i in range(n + 1):
+            x = m0 + (w - m0 - m1) * i / n; q, m = min((x - m0, m0), (w - m1 - x, m1)); r = .09 if m > .07 else .02; c_ = r - math.sqrt(max(0, r * r - max(0, r - q) ** 2))
+            for j in (-1, 1): vs.append((x, -.083, j * (hh(x) - c_))); uv.append((u0 + (u1 - u0) * i / n, (j * (1 - c_ / hh(x)) + 1) / 2))
+        me = bpy.data.meshes.new('s'); me.from_pydata(vs, [], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)]); me.uv_layers.new()
+        for l in me.loops: me.uv_layers[0].data[l.index].uv = uv[l.vertex_index]
+        add('screen', me, pic).parent = e
+    s = SW * .82 / (W + 2 * SW * .82); IN, EX = .058, .075
+    panel(W, H, H, s, 1 - s, IN, IN, (-W / 2, Y, Z), 0)
+    panel(SW, H, SH, 1 - s, 1, IN, EX, (W / 2, Y, Z), -a); panel(SW, SH, H, 0, s, EX, IN, (-W / 2 - SW * cos(a), Y - SW * sin(a), Z), a)
+    def row(n, y, z, q=.62, p=.42):                                          # 從後面看的一排座椅：n 個、前後位置、高度、大小、間距
+        for i in range(n):
+            x = (i - (n - 1) / 2) * p
+            pillow('back', .29 * q, .15 * q, .36 * q, (3.4, 3.2), RED, loc=(x, y, z), rot=(radians(8), 0, 0)); pillow('head', .20 * q, .115 * q, .11 * q, (2.6, 2.6), RED, loc=(x, y + .05 * q, z + .37 * q), rot=(radians(8), 0, 0)); pillow('cushion', .29 * q, .30 * q, .13 * q, (3.6, 2.6), RED, loc=(x, y + .28 * q, z - .22 * q))
+        for i in range(n + 1): pillow('arm', .062 * q, .28 * q, .30 * q, (3.4, 3.0), RED, loc=((i - n / 2) * p, y + .18 * q, z - .13 * q))
+        rbox('base', n * p + .12, .40, .11, .05, RED, loc=(0, y + .12, z - .36 * q - .04))
+    row(5, -.42, -.02); row(6, -.98, -.22)
+    return 0, (0, 0, .50), 146
+
+yaw, tg, LENS = {**_rk, 'sauce': sauce, 'temple': temple, 'taipei': taipei, 'fire': fire, 'clock': clock, 'star': star, 'camera': cam_obj, 'seat': seat, 'glasses': glasses, 'popcorn': popcorn, 'clapper': clapper, 'screenx': screenx}[WHAT]()
 root.rotation_euler = (root.rotation_euler.x, root.rotation_euler.y, radians(yaw))
 bpy.context.view_layer.update()
 

@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -989,7 +989,7 @@ function renderPage() {
   const v = VIEWS[state.view] ? state.view : 'home';
   $('#btn-back').hidden = v === 'home';
   document.body.classList.toggle('at-home', v === 'home');
-  const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'glasses', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
+  const pic = { film: 'camera', time: 'clock', theater: 'seat', hall: 'screenx', hot: 'popcorn', rating: 'star', soon: 'clapper' }[v];
   if (v === 'home') { const src = `assets/3d/area-${AREA}.webp`, logo = $('#logo'); if (logo.getAttribute('src') !== src) logo.src = src; }
   const title = v === 'home' ? `<button class="area-btn" data-action="area-open" aria-haspopup="dialog" aria-label="${esc(VIEWS.home.title)}，點這裡換區域">${esc(VIEWS.home.title)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></button>`
     : esc(VIEWS[v].title) + (pic ? `<img class="t-pic p-${pic}" src="assets/3d/${pic}.webp?v=2" alt="">` : '');
@@ -1091,7 +1091,7 @@ function renderHome() {
     T('film', `<span class="h-inset">${pic('camera')}</span><span class="h-foot">${txt('film')}<span class="h-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></span></span>`),
     T('time', `${bars}${txt('time')}`),
     T('theater', `${pic('seat')}${txt('theater')}`),
-    T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="h-chips">${hallChips}</span></span><span class="h-inset">${pic('glasses')}</span>`),
+    T('hall', `<span class="gt"><span class="tt">${VIEWS.hall.title}</span><span class="h-chips">${hallChips}</span></span><span class="h-inset">${pic('screenx')}</span>`),
     T('hot', `${pic('popcorn')}<span class="tt">${VIEWS.hot.title}</span>${info.hot ? `<span class="ts h-top1"><img src="assets/3d/fire.webp" alt="排片最多："><span>${esc(info.hot)}</span></span>` : '<span class="ts">&nbsp;</span>'}`),
     T('rating', `<span class="h-stars">${star.repeat(5)}</span>${txt('rating')}`),
     T('soon', `${txt('soon')}<span class="h-stub">${pic('clapper')}</span>`),

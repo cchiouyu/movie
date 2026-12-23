@@ -11,6 +11,7 @@
 - 縮到實際大小（32 到 60px）還要一眼看得出是什麼；數字用 Inter Black。
 - 用 `scripts/icons3d.py`（Blender）產生，存成 webp。
 - 選擇區域的三個圖示：台北 101（`taipei`）、台中東泉辣椒醬（`sauce`）、台南孔廟（`temple`），存成 `assets/3d/area-<區域>.webp`。
+- 特殊廳圖示（`screenx`，首頁卡片和內頁標題共用）：ScreenX 那種三面環繞銀幕，黑底、從中間往外衝的藍白光束一路連到兩側，螢幕之間只留一條細線，前面兩排共 11 張小紅座椅。舊的 3D 眼鏡（`glasses`）留著備用。
 
 **首頁的動物**
 - 柴犬趴在「選時段」卡片上緣，雙手垂在卡片前面（`assets/3d/pet-shiba.webp`，用 `scripts/shiba2d.py` 產生）。牠不是小玩具風，是 App logo 那種平面插畫（同一張臉換成淺棕色，淡淡紙紋、沒有立體光影）。

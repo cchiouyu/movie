@@ -619,7 +619,7 @@ html { background: var(--tint, #f3f3f2); }
 body:not(.at-home) .topbar { background: linear-gradient(var(--tint, #f3f3f2) 82%, transparent); align-items: center; padding-left: 14px; padding-right: 16px; padding-bottom: 12px; }
 body:not(.at-home) .topbar h1 { font-size: 25px; letter-spacing: 0; padding: 2px 0; display: flex; align-items: center; gap: 9px; overflow: visible; }
 .t-pic { height: 38px; width: auto; max-width: 56px; object-fit: contain; }
-.t-pic.p-glasses { height: 26px; } .t-pic.p-camera { height: 36px; }
+.t-pic.p-screenx { height: 31px; } .t-pic.p-camera { height: 36px; }
 body:not(.at-home) .topbar .back { width: 40px; height: 40px; margin: 0 11px 0 0; background: #fff; color: #0c0c0d; box-shadow: var(--sh1); }
 .topbar .back svg { width: 21px; height: 21px; margin-left: -2px; }
 body:not(.at-home) #btn-settings { width: 40px; height: 40px; background: #fff; color: #0c0c0d; border: 0; box-shadow: var(--sh1); }
