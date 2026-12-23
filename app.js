@@ -127,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.56.0';
+const APP_VERSION = '1.56.1';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -526,10 +526,19 @@ function cityLayer(a) {
   }
   return el;
 }
+// iOS 狀態列（瀏海那段）是系統畫的，只有「固定定位的元素」增加或減少時才會重新看網頁頂端的顏色，光換顏色不會更新：
+// 換底色的同時放一個看不見的固定元素，馬上拿掉，讓它跟頁面一起變
+function tintStatusBar() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;pointer-events:none';
+  document.body.append(d);
+  setTimeout(() => d.remove(), 100);
+}
 async function showCity() {
   const a = AREA;
   document.documentElement.dataset.area = a;   // 整頁和彈出頁面（電影介紹、時刻表、設定）的底色用 CSS 變數換
   $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--tint').trim();
+  tintStatusBar();
   const el = cityLayer(a);
   try { await el.firstElementChild.decode(); } catch {}
   if (a === AREA) for (const x of $('#citybg').children) x.classList.toggle('on', x === el);

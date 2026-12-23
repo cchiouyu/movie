@@ -745,7 +745,8 @@ main { padding-left: 14px; padding-right: 14px; }
 
 /* ----- 首頁：白卡片＋3D 物件 ----- */
 body.at-home { background: transparent; color: #0c0c0d; }
-body.at-home .topbar { background: transparent; padding-left: 14px; padding-right: 16px; align-items: center; }
+/* 標題列一定要有實色底：iOS 狀態列（瀏海那段）的顏色就是看「貼著螢幕上緣的固定元素」的 background-color */
+body.at-home .topbar { background: var(--tint, #f3f3f2); padding-left: 14px; padding-right: 16px; align-items: center; }
 body.at-home .topbar h1 { color: #0c0c0d; font-size: 27px; letter-spacing: 0; }
 body.at-home #btn-settings { width: 40px; height: 40px; color: #0c0c0d; background: #fff; box-shadow: 0 1px 2px rgba(20,20,30,.05), 0 6px 18px rgba(20,20,30,.05); }
 body.at-home main { padding-left: 14px; padding-right: 14px; }
@@ -871,7 +872,8 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 .area-btn { display: inline-flex; align-items: center; gap: 7px; padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; }
 .area-btn.pressed, .logo.pressed { transform: none; }   /* 標題和圖示按下去只變暗，不縮小，位置不動 */
 .area-btn svg { width: 19px; height: 19px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
-#area-sheet { position: fixed; inset: 0; z-index: 900; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
+/* 上面留 12px 不蓋到：iOS 取狀態列顏色時，最上緣若是全螢幕的選單，會沿用舊顏色，等選單收掉才更新 */
+#area-sheet { position: fixed; inset: 12px 0 0; z-index: 900; touch-action: none; overflow: hidden; -webkit-user-select: none; user-select: none; }
 #area-sheet:not(.show) { pointer-events: none; }
 /* 上緣是透明的，往下才變暗：iOS 狀態列的底色是照畫面上緣取的，上緣一變暗它會慢半拍才跟上，看起來像閃一下 */
 .area-mask { position: absolute; inset: 0; background: linear-gradient(rgba(12,12,13,0) 0, rgba(12,12,13,.34) 60%); opacity: 0; transition: opacity .28s ease; }
@@ -904,9 +906,8 @@ html[data-area="tainan"] { --tint: #e3dff2; --city: url("assets/3d/city-tainan.w
 :root { --cityh: clamp(50px, calc((var(--apph, 100dvh) - 480px) * .255 + 24px), 128px); }   /* 首頁最底下留給街景（含最下面那排字）的高度 */
 /* 底部跟彈出頁面一樣多補 --vgap，主畫面 App 才不會少一截 */
 #citybg { position: fixed; left: 0; right: 0; top: 0; bottom: calc(0px - var(--vgap, 0px)); z-index: -1; pointer-events: none; overflow: hidden; }
-.city { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
+.city { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }   /* 只有街景圖淡入淡出；底色在 <html>，一次換好，才會跟狀態列同時變 */
 .city.on { opacity: 1; }
-.city[data-city="taipei"] { background: #e2efe8; } .city[data-city="taichung"] { background: #f9e5dd; } .city[data-city="tainan"] { background: #e3dff2; }
 /* 內頁的字會直接壓在街景上，所以比首頁再淡一半；上緣在首頁卡片的下緣附近淡出 */
 .city img { position: absolute; left: 50%; bottom: 0; width: min(100%, 460px); transform: translateX(-50%); opacity: .3; transition: opacity .3s;
   -webkit-mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)); mask: linear-gradient(to top, #000 calc(var(--cityh) - 8px), #0002 calc(var(--cityh) + 14px)); }
