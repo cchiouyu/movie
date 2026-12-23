@@ -127,7 +127,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.55.1';
+const APP_VERSION = '1.56.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -521,14 +521,15 @@ function cityLayer(a) {
   const bg = $('#citybg');
   let el = bg.querySelector(`[data-city="${a}"]`);
   if (!el) {
-    bg.insertAdjacentHTML('beforeend', `<div class="city" data-city="${a}"><img src="assets/3d/city-${a}.webp" alt="" decoding="async"></div>`);
+    bg.insertAdjacentHTML('beforeend', `<div class="city" data-city="${a}"><img src="assets/3d/city-${a}.webp?v=2" alt="" decoding="async"></div>`);
     el = bg.lastElementChild;
   }
   return el;
 }
 async function showCity() {
   const a = AREA;
-  document.documentElement.dataset.area = a;   // 彈出頁面（電影介紹、時刻表、設定）的背景用 CSS 變數換
+  document.documentElement.dataset.area = a;   // 整頁和彈出頁面（電影介紹、時刻表、設定）的底色用 CSS 變數換
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--tint').trim();
   const el = cityLayer(a);
   try { await el.firstElementChild.decode(); } catch {}
   if (a === AREA) for (const x of $('#citybg').children) x.classList.toggle('on', x === el);

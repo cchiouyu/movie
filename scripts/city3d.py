@@ -57,6 +57,7 @@ def path(pts, r, m, closed=False):
     s = cu.splines.new('POLY'); s.points.add(len(pts) - 1); s.use_cyclic_u = closed
     for a, b in zip(s.points, pts): a.co = (*b, 1)
     return add('path', cu, m)
+CJK = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'   # 夜市招牌的字（任何有中文的字型檔都可以）
 def ground(y0, y1, near, far):
     """地面：近的（畫面底）到遠的顏色漸層"""
     me = bpy.data.meshes.new('gr'); me.from_pydata([(-9, y0, 0), (9, y0, 0), (9, y1, 0), (-9, y1, 0)], [], [(0, 1, 2, 3)]); add('ground', me, rampmat('ground', [(y0 * .6, near), (y1, far)], rough=.8))
@@ -109,27 +110,54 @@ def bridge():
     arc = [(-1.45 + 2.9 * k / 40, 0, .42 + 1.55 * math.sin(pi * k / 40) ** .9) for k in range(41)]; path(arc, .080, WHITE)
     for k in range(5, 36, 3): rod((arc[k][0], 0, .42), arc[k], .016, WHITE)
     for x in (-1.45, 1.45): rod((x, 0, 0), (x, 0, .42), .10, WHITE)
-# ===== 台南 =====
-def fort():
-    """安平古堡瞭望塔"""
-    rbox('b', 2.5, 1.2, .62, .07, BRICK, loc=(0, 0, .31)); rbox('b', 2.62, 1.32, .10, .04, CREAM, loc=(0, 0, .64))
-    rbox('b', 1.25, .85, .62, .06, WHITE, loc=(-.35, 0, .98)); roof(.80, .58, .30, -.35, 0, 1.30, .42, .02, ORANGE, up=0)
-    rbox('t', .62, .62, 2.35, .07, WHITE, loc=(.55, 0, 1.82)); rbox('t', .74, .74, .09, .035, CREAM, loc=(.55, 0, 2.62))
-    for z in (1.35, 1.95, 2.35): rbox('w', .18, .05, .28, .025, GLASS, loc=(.55, -.31, z))
-    roof(.52, .52, .62, .55, 0, 3.02, .01, .01, RED, up=0, th=.08); rod((.55, 0, 3.6), (.55, 0, 3.95), .022, GREY)
-def chimei():
-    """奇美博物館"""
-    rbox('b', 3.5, 1.2, .16, .05, CREAM, loc=(0, 0, .08)); rbox('b', 3.2, .9, .98, .05, WHITE, loc=(0, .1, .62)); rbox('b', 3.36, 1.06, .12, .04, CREAM, loc=(0, .05, 1.14))
-    for x in [-1.42 + .285 * i for i in range(3)] + [1.42 - .285 * i for i in range(3)]: rbox('w', .14, .05, .46, .03, GLASS, loc=(x, -.36, .62))
-    for i in range(6): rod((-.55 + i * .22, -.52, .16), (-.55 + i * .22, -.52, 1.08), .052, WHITE)
-    me = bpy.data.meshes.new('ped'); bm = bmesh.new(); f = bm.faces.new([bm.verts.new(p) for p in ((-.74, 0, 0), (.74, 0, 0), (0, 0, .40))]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, .5, 0), verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
-    o = add('ped', me, CREAM, loc=(0, -.62, 1.20)); b = o.modifiers.new('b', 'BEVEL'); b.width = .035; b.segments = 5
-    lathe('drum', [(0, 0, 0), (.52, 0, .03), (.52, .42, .03), (0, .42, 0)], WHITE, seg=80, loc=(0, .15, 1.20)); lathe('dome', [(0, 0, 0), (.56, 0, .03), (.50, .42, .3), (.10, .66, .1), (0, .68, 0)], SKY, seg=80, loc=(0, .15, 1.60)); ball(0, .15, 2.36, .07, .07, .13, YEL)
-def poinciana(x, y, s):
-    """鳳凰木：傘形樹冠、橘紅色的花"""
-    rod((x, y, 0), (x, y, 1.0 * s), .075 * s, BROWN); rod((x, y, .7 * s), (x - .4 * s, y, 1.15 * s), .045 * s, BROWN); rod((x, y, .7 * s), (x + .4 * s, y, 1.15 * s), .045 * s, BROWN)
-    for dx, dz, r in ((0, 1.38, .52), (-.52, 1.22, .42), (.52, 1.22, .42), (-.25, 1.18, .40), (.26, 1.16, .40)): ball(x + dx * s, y, dz * s, r * s, r * s, r * s * .55, FLAME)
-    for dx, dz in ((-.6, 1.05), (.1, 1.02), (.62, 1.06)): ball(x + dx * s, y - .1, dz * s, .26 * s, .26 * s, .12 * s, GREEN)
+# ===== 台南：花園夜市 =====
+def txt(ch, size, loc, m, vertical=False):
+    """招牌字（面向前方）"""
+    n = len(ch)
+    for i, c in enumerate(ch):
+        cu = bpy.data.curves.new('t', 'FONT'); cu.body = c; cu.font = FONT; cu.size = size; cu.extrude = .012; cu.offset = .004 * size / .3; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'
+        x, z = (0, ((n - 1) / 2 - i) * size * 1.08) if vertical else ((i - (n - 1) / 2) * size * 1.08, 0)
+        add('t', cu, m, loc=(loc[0] + x, loc[1], loc[2] + z), rot=(pi / 2, 0, 0))
+def glow(name, rgb, k):
+    m = C(name, rgb); b = m.node_tree.nodes['Principled BSDF']; b.inputs['Emission Color'].default_value = (*rgb, 1); b.inputs['Emission Strength'].default_value = k; return m
+def flag(x, y, h, ch, m, tm, w=.44):
+    """花園夜市的招牌旗海：高高的直立布條"""
+    L = len(ch) * .335 + .16; rod((x - w / 2 - .05, y, 0), (x - w / 2 - .05, y, h + .08), .026, GREY); rod((x - w / 2 - .05, y, h), (x + w / 2, y, h), .018, GREY)
+    rbox('f', w, .05, L, .022, m, loc=(x, y - .02, h - L / 2 - .02)); txt(ch, .31, (x, y - .06, h - L / 2 - .02), tm, True)
+def stall(x, y, w, a, b, ch, sign, tm, goods=None):
+    """攤位：條紋遮雨棚、燈泡、招牌、檯面"""
+    rbox('c', w, .62, .56, .05, a, loc=(x, y, .28)); rbox('c', w + .08, .70, .07, .03, CREAM, loc=(x, y, .58)); rbox('bk', w, .06, .8, .02, LAMP, loc=(x, y + .34, .98))
+    for s_ in (-1, 1): rod((x + s_ * w * .47, y - .30, 0), (x + s_ * w * .47, y - .30, 1.22), .028, GREY)
+    n = 7; sw = (w + .24) / n
+    for i in range(n):
+        xx = x - (w + .24) / 2 + sw * (i + .5); m = a if i % 2 == 0 else b
+        rbox('aw', sw * 1.01, .86, .05, .018, m, loc=(xx, y - .12, 1.30), rot=(radians(20), 0, 0)); ball(xx, y - .53, 1.14, sw * .5, .03, .085, m)
+    for i in range(3): ball(x + (i - 1) * w * .3, y - .28, 1.02, .055, .055, .065, BULB)
+    rbox('sg', w * .92, .07, .38, .05, sign, loc=(x, y - .02, 1.62)); txt(ch, .27, (x, y - .075, 1.62), tm)
+    for i in range(5):
+        gx = x + (i - 2) * w * .17
+        if goods == 'skewer': rod((gx, y - .22, .62), (gx, y - .22, .90), .012, BROWN); [ball(gx, y - .22, .70 + .075 * k, .045, .045, .04, (RED, ORANGE, YEL)[(i + k) % 3]) for k in range(3)]
+        elif goods == 'cup': lathe('cup', [(0, 0, 0), (.045, 0, .01), (.06, .17, .01), (0, .17, 0)], (PINK, YEL, GREEN2, ORANGE, BROWN)[i], seg=28, loc=(gx, y - .2, .62)); rod((gx, y - .2, .78), (gx + .03, y - .2, .90), .010, RED)
+        elif goods == 'steam': lathe('st', [(0, 0, 0), (.095, 0, .02), (.095, .09, .02), (0, .10, .02)], SAND, seg=32, loc=(gx, y - .2, .62)); ball(gx, y - .2, .74, .055, .055, .04, WHITE)
+        else: ball(gx, y - .2, .66, .07, .07, .055, (YEL, ORANGE, RED, GREEN2, SAND)[i])
+def balloons(x, y, w):
+    """射氣球攤"""
+    rbox('c', w, .5, .5, .05, SKY, loc=(x, y - .05, .25)); rbox('p', w + .1, .08, 1.30, .05, BLUE, loc=(x, y + .3, 1.0))
+    for i in range(6):
+        for j in range(3): ball(x + (i - 2.5) * w / 6.2, y + .2, .74 + j * .30, .105, .075, .125, (RED, YEL, PINK, SKY, GREEN2, WHITE)[(i * 2 + j) % 6])
+    rbox('sg', w * .92, .07, .38, .05, YEL, loc=(x, y + .22, 1.80)); txt('射氣球', .27, (x, y + .165, 1.80), RED)
+def gate(x, y):
+    """入口的大招牌"""
+    for s_ in (-1, 1): rbox('g', .17, .17, 1.72, .04, RED, loc=(x + s_ * 1.42, y, .86)); ball(x + s_ * 1.42, y - .02, 1.42, .17, .17, .19, LANT); rbox('lc', .13, .13, .04, .01, YEL, loc=(x + s_ * 1.42, y - .02, 1.61))
+    rbox('g', 3.16, .16, .80, .09, RED, loc=(x, y, 2.04)); rbox('g', 2.98, .10, .64, .06, YEL, loc=(x, y - .06, 2.04)); rbox('g', 2.86, .10, .54, .05, RED2, loc=(x, y - .09, 2.04))
+    txt('花園夜市', .56, (x, y - .16, 2.04), CREAM2)
+    for i in range(15): ball(x - 1.5 + 3.0 * i / 14, y - .06, 2.45, .045, .045, .045, BULB)
+def lights(x0, x1, z, sag, y, n):
+    """一串燈泡"""
+    P = [(x0 + (x1 - x0) * k / 30, y, z - sag * (1 - (2 * k / 30 - 1) ** 2)) for k in range(31)]; path(P, .010, GREY)
+    for i in range(n): k = (i + .5) / n; ball(x0 + (x1 - x0) * k, y, z - sag * (1 - (2 * k - 1) ** 2) - .05, .050, .050, .060, BULB)
+def folk(x, y, m, s=1.0):
+    lathe('p', [(0, 0, 0), (.13 * s, 0, .04), (.09 * s, .36 * s, .06), (0, .40 * s, 0)], m, seg=32, loc=(x, y, 0)); ball(x, y, .50 * s, .115 * s, .115 * s, .115 * s, SKIN); ball(x, y + .02, .545 * s, .118 * s, .118 * s, .09 * s, HAIR)
 
 # ===== 台中：高美濕地 =====
 EL = 6   # 相機往下看的角度
@@ -184,14 +212,18 @@ elif CITY == 'taichung':
     for x, y, h, L, a, r_ in ((-5.3, 4.5, 1.16, .68, 100, 1.05), (-3.95, 4.7, 1.06, .61, 50, .95), (-2.75, 4.85, .93, .54, 15, .85), (-1.75, 5.0, .80, .46, 80, .75), (1.15, 5.0, .80, .46, 40, .75), (2.15, 4.85, .93, .54, 105, .85), (3.3, 4.7, 1.06, .61, 70, .95)): windmill(x, y, h, L, a, r_)
     walk((-7.0, -2.1), (-1.3, 3.2)); peg(-3.35, 1.4, RED); peg(-3.0, 1.62, SKY); peg(-2.05, 2.55, YEL, .85); peg(-4.4, .35, WHITE)
     for x, y, s_ in ((-5.5, 2.2, .9), (-2.2, .2, 1.0), (.9, .3, .85), (2.7, .9, 1.0), (1.7, 2.7, .6), (5.3, .4, 1.0), (-4.7, 2.9, .6), (3.7, 1.9, .7), (-.6, 1.6, .55)): sedge(x, y, s_)
-else:
-    ground(-20, 3.2, (.62, .55, .45), (.80, .66, .48))
-    for x, a, c, m in ((-5.0, 3.0, .9, GREEN2), (0, 4.0, 1.2, GREEN), (5.2, 3.0, .95, GREEN2)): ball(x, 7, 0, a, 1.5, c, m)
-    group(temple, -.10, 0, 1.52, 1.15, -18); group(fort, -3.95, .5, 0, .98, 12); group(chimei, 3.75, .7, 0, .98, -8)
-    poinciana(-2.15, -.5, .95); poinciana(5.65, -.5, .85); poinciana(1.95, -.2, .80)
-    block(-5.55, 2.4, .85, 1.7, SAND, 3, 4); block(-1.9, 2.8, .8, 2.0, YEL, 3, 5); block(2.0, 3.0, .85, 2.2, PINK, 3, 5)
-    for x, s in ((-5.6, .8), (-4.9, .6), (3.0, .55), (4.5, .55)): tree(x, -.9, s)
-    cloud(-1.9, 4.3, .95); cloud(2.6, 4.0, 1.0); cloud(5.0, 4.6, .6)
+elif CITY == 'tainan':
+    EL = 6; root.scale = (.90, .90, .90); FONT = bpy.data.fonts.load(CJK); LAMP = glow('lamp', (1.0, .66, .28), .75); BULB = glow('bulb', (1.0, .70, .22), 1.7); LANT = glow('lant', (1.0, .17, .05), .9)
+    RED2 = C('red2', (.76, .09, .05)); CREAM2 = glow('cream2', (1.0, .88, .56), .9); SKIN = C('skin', (.90, .66, .48)); HAIR = C('hair', (.14, .09, .07)); PURP = C('purp', (.42, .28, .62)); TEAL = C('teal', (.10, .46, .44))
+    ground(-20, 7, (.17, .15, .30), (.36, .27, .42))
+    # 後排：旗海
+    for x, y, h, ch, m, t in ((-6.35, 3.6, 2.36, '烤肉', ORANGE, CREAM2), (-5.62, 3.0, 2.30, '炸雞', YEL, RED2), (-4.98, 3.6, 2.40, '滷味', RED, CREAM2), (-4.32, 3.0, 2.32, '魷魚', TEAL, CREAM2), (-3.68, 3.6, 2.42, '牛排', BLUE, CREAM2), (-3.02, 3.0, 2.30, '玉米', GREEN, CREAM2), (-2.36, 3.6, 2.38, '羊肉', PURP, CREAM2),
+                              (2.10, 3.0, 2.28, '豆花', PINK, CREAM2), (2.76, 3.6, 2.40, '雞排', RED, CREAM2), (3.42, 3.0, 2.32, '剉冰', SKY, RED2), (4.08, 3.6, 2.42, '地瓜', PURP, CREAM2), (4.78, 3.6, 2.46, '撈魚', BLUE, CREAM2), (5.56, 3.4, 2.32, '香腸', YEL, RED2), (6.25, 3.6, 2.36, '冰品', TEAL, CREAM2)): flag(x, y, h, ch, m, t)
+    gate(0, 1.6)
+    stall(-4.72, .5, 1.62, RED, WHITE, '蚵仔煎', CREAM, RED2, 'steam'); stall(-2.72, .7, 1.62, YEL, WHITE, '臭豆腐', RED2, CREAM2, 'food'); stall(2.72, .7, 1.62, TEAL, WHITE, '珍珠奶茶', CREAM, TEAL, 'cup'); balloons(4.75, .6, 1.70)
+    stall(-6.72, .3, 1.62, TEAL, WHITE, '烤魷魚', CREAM, TEAL, 'skewer'); stall(6.80, .4, 1.62, RED, WHITE, '棺材板', CREAM, RED2, 'food')
+    lights(-6.9, -1.5, 2.50, .22, .2, 12); lights(1.5, 6.9, 2.50, .22, .2, 12)
+    for x, y, m, s_ in ((-3.75, -.6, SKY, .95), (-3.42, -.75, PINK, .80), (-1.30, .2, GREEN2, .95), (-.55, -.5, YEL, 1.0), (-.20, -.62, RED, .72), (.62, .3, BLUE, .95), (1.45, -.5, WHITE, 1.0), (1.78, -.35, ORANGE, .95), (3.72, -.55, PURP, .95), (5.25, -.7, RED, .78), (-5.70, -.7, WHITE, .95), (.05, 2.6, PINK, .9), (-.7, 3.4, SKY, .85), (.75, 3.2, YEL, .85)): folk(x, y, m, s_)
 
 bpy.context.view_layer.update()
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link(cam); sc.camera = cam
@@ -200,9 +232,17 @@ cam.location = tgt + Vector((0, -40 * cos(el), 40 * sin(el))); cam.rotation_eule
 def area(loc, size, power, to=(0, 0, 1)):
     l = bpy.data.lights.new('a', 'AREA'); l.shape = 'DISK'; l.size = size; l.energy = power
     o = bpy.data.objects.new('a', l); col.objects.link(o); o.location = loc; o.rotation_euler = (Vector(to) - o.location).to_track_quat('-Z', 'Y').to_euler()
-area((-10, -18, 14), 9, 5200); area((14, -12, 6), 10, 900)
+if CITY == 'tainan':
+    # 夜晚：月光很弱、偏藍；攤位和招牌前面各打一盞暖黃燈
+    def lamp(x, y, z, p, rgb=(1, .66, .34), rad=.35):
+        l = bpy.data.lights.new('p', 'POINT'); l.energy = p; l.color = rgb; l.shadow_soft_size = rad; o = bpy.data.objects.new('p', l); col.objects.link(o); o.location = (x, y, z)
+    area((-10, -18, 14), 9, 1500); bpy.data.lights[0].color = (.62, .70, 1)
+    for x in (-6.05, -4.25, -2.45, 2.45, 4.28, 6.1): lamp(x, -1.5, 1.75, 46); lamp(x, 1.9, 2.0, 26)
+    lamp(0, -.6, 1.75, 60, (1, .60, .30)); lamp(0, 2.6, 1.3, 40)
+else:
+    area((-10, -18, 14), 9, 5200); area((14, -12, 6), 10, 900)
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .55
+w.node_tree.nodes['Background'].inputs[0].default_value = (.56, .60, 1, 1) if CITY == 'tainan' else (1, 1, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .30 if CITY == 'tainan' else .55
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SP; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4
 sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'
 sc.render.resolution_x = WPX; sc.render.resolution_y = round(WPX * (HH + FOOT) / 12)
