@@ -735,7 +735,8 @@ main { padding-left: 14px; padding-right: 14px; }
 .bo-poster span:not(.rank) { color: #77777d; text-shadow: none; }
 .mini span:not(.ph):not(.mi) { color: #77777d; text-shadow: none; }
 .hcard .hc-ico { display: block; width: 34px; right: 12px; top: 12px; filter: brightness(0); opacity: .8; }
-.hcard .hc-t { padding-right: 38px; } .hcard .hc-d { padding-right: 20px; }
+.hcard .hc-ico ~ .hc-t { padding-right: 38px; } .hcard .hc-ico ~ .hc-d { padding-right: 20px; }   /* 右上角有圖示的才讓出位置 */
+.hcard .hc-t, .hcard .hc-d { word-break: keep-all; } .hcard .hc-d { overflow-wrap: anywhere; }   /* 換行不把一個詞拆開 */
 .hcard.on .hc-ico { filter: brightness(0) invert(1); }
 .hcard .hc-ico.brand { width: auto; height: 27px; max-width: 46px; }   /* 選影城的品牌標誌 */
 .bo-list { margin-top: 12px; }

@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.64.2';
+const APP_VERSION = '1.64.3';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -1091,7 +1091,7 @@ function ensureDate(filmId) {
 }
 
 // 版本標籤分類：特別廳（金色）、廳名（藍色）、語言、其他
-const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊|貴賓廳|MUCROWN|REMMI|^IV\b/i;
+const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊|貴賓廳|MUCROWN|REMMI|^IV\b|^B[.．]O[.．]X[.．]?$|OSIM|天王廳/i;
 function verClass(v) {
   if (SPECIAL_RE.test(v)) return 'special';
   if (/廳$/.test(v)) return 'hall';
@@ -1764,12 +1764,14 @@ const HALL_KEYS = [
   [/DVA|Dolby ?Vision|杜比視界/i, 'Dolby Vision+Atmos'], [/杜比|Dolby|ATMOS/i, '杜比 ATMOS'], [/LED/i, 'LED'],
   [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/至尊/, '至尊廳'], [/金鑽|貴賓廳/, '金鑽貴賓廳'], [/巨幕/, '巨幕'], [/INFINITY ?VISION|^IV\b/i, 'INFINITY VISION'],
   [/MUCROWN/i, 'MUCROWN'], [/REMMI/i, 'REMMI'],
+  // 新光官網只標「B．O．X」：天母的 B.O.X. 是跟 OSIM 聯名的天王廳
+  [/^B[.．]O[.．]X[.．]?$|OSIM|天王廳/i, 'BOX-OSIM 天王廳'],
 ];
 const HALL_CATS = [
   ['大銀幕', ['IMAX', 'Dolby Cinema', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
   ['動感', ['4DX', 'ULTRA 4DX', 'MX4D', 'D-BOX']],
   ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
-  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳', '金鑽貴賓廳']],
+  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳', '金鑽貴賓廳', 'BOX-OSIM 天王廳']],
 ];
 // 特殊廳卡片的中文說明（不確定的寫保守一點）
 const HALL_DESC = {
@@ -1777,6 +1779,7 @@ const HALL_DESC = {
   '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
   'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
   'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅', 金鑽貴賓廳: '國賓的電動沙發座椅',
+  'BOX-OSIM 天王廳': '全廳按摩椅，AI 偵測身形、溫熱按摩',
 };
 const HALL_IMG = { 'INFINITY VISION': 'special-infinity', ScreenX: 'special-screenx', 'Dolby Vision+Atmos': 'special-dolby' };
 const hallCat = k => (HALL_CATS.find(([, ks]) => ks.includes(k)) || ['其他'])[0];
