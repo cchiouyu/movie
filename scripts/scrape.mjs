@@ -271,6 +271,7 @@ function keepOfficial(th, shows, films, prev) {
   console.log(`  ${th.name}：沿用上次官網的 ${add.length} 場（之後的日期）`);
 }
 
+const RETRY_GAP = 60e3;
 let bootP = null;   // 秀泰官網的資料一次就有全台灣，三個區域共用
 async function scrapeArea(area) {
   AREA = AREAS[area]; OUT = new URL(`../data/${area}.json`, import.meta.url);
@@ -347,16 +348,19 @@ async function scrapeArea(area) {
   }
 
   // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
-  // 官網偶爾會有一小段時間連不上：失敗的排到最後再試一次，還是不行才用開眼
+  // 官網偶爾會有一小段時間連不上：失敗的排到最後再試，還是不行才用開眼
   for (const job of officialQ) {
     const { th, src } = job;
     let raw;
     const old = prev?.theaters?.find(t => t.id === th.id);
+    // 第三次離上次失敗至少隔一分鐘
+    if (job.tries === 2) await sleep(Math.max(0, job.at + RETRY_GAP - Date.now()));
     try { raw = await src.fn({ old }); }
     catch (e) {
-      const last = job.again || /捷徑/.test(src.name);   // 新光讀的是手機存好的檔案，再試也一樣
-      console.warn(`✗ ${th.name}（${src.name}）讀取失敗，${last ? '用開眼' : '最後再試一次'}：${e.message}`);
-      if (last) keepOfficial(th, shows, films, prev); else officialQ.push({ th, src, again: true });
+      const tries = (job.tries || 0) + 1, max = /捷徑/.test(src.name) ? 1 : /威秀/.test(src.name) ? 3 : 2;   // 新光讀的是手機存好的檔案，再試也一樣；威秀常常一陣一陣連不上，多試一次
+      const last = tries >= max;
+      console.warn(`✗ ${th.name}（${src.name}）讀取失敗，${last ? '用開眼' : '等一下再試'}：${e.message}`);
+      if (last) keepOfficial(th, shows, films, prev); else officialQ.push({ th, src, tries, at: Date.now() });
       continue;
     }
     const partial = raw.far === false;      // 這次只問了今明兩天（喜樂時代）
