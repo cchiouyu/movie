@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.59.0';
+const APP_VERSION = '1.60.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -735,7 +735,7 @@ function ensureDate(filmId) {
 }
 
 // 版本標籤分類：特別廳（金色）、廳名（藍色）、語言、其他
-const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊|MUCROWN|REMMI|^IV\b/i;
+const SPECIAL_RE = /IMAX|4DX|DVA|SCREEN ?X|巨幕|丹普|TITAN|LED|Gold ?Class|杜比|Dolby|ATMOS|INFINITY ?VISION|MX4D|D-?BOX|頭等|VIP|Onyx|PREMIUM|BOOM|LUXE|至尊|貴賓廳|MUCROWN|REMMI|^IV\b/i;
 function verClass(v) {
   if (SPECIAL_RE.test(v)) return 'special';
   if (/廳$/.test(v)) return 'hall';
@@ -1369,21 +1369,21 @@ const HALL_KEYS = [
   [/TITAN/i, 'TITAN'], [/Gold ?Class/i, 'Gold Class'],
   // 杜比視界＋全景聲（秀泰 DVA、新光 Dolby Vision+Atmos）和只有全景聲的杜比 ATMOS 廳分開
   [/DVA|Dolby ?Vision|杜比視界/i, 'Dolby Vision+Atmos'], [/杜比|Dolby|ATMOS/i, '杜比 ATMOS'], [/LED/i, 'LED'],
-  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/至尊/, '至尊廳'], [/巨幕/, '巨幕'], [/INFINITY ?VISION|^IV\b/i, 'INFINITY VISION'],
+  [/丹普/, '丹普'], [/BOOM/i, 'BOOM'], [/LUXE/i, 'LUXE'], [/VIP|頭等/i, 'VIP'], [/至尊/, '至尊廳'], [/金鑽|貴賓廳/, '金鑽貴賓廳'], [/巨幕/, '巨幕'], [/INFINITY ?VISION|^IV\b/i, 'INFINITY VISION'],
   [/MUCROWN/i, 'MUCROWN'], [/REMMI/i, 'REMMI'],
 ];
 const HALL_CATS = [
   ['大銀幕', ['IMAX', 'Dolby Cinema', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
   ['動感', ['4DX', 'ULTRA 4DX', 'MX4D', 'D-BOX']],
   ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
-  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳']],
+  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳', '金鑽貴賓廳']],
 ];
 // 特殊廳卡片的中文說明（不確定的寫保守一點）
 const HALL_DESC = {
   IMAX: 'IMAX 大銀幕', 'Dolby Cinema': '杜比影院：杜比視界＋全景聲', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
   '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
   'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
-  'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅',
+  'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅', 金鑽貴賓廳: '國賓的電動沙發座椅',
 };
 const HALL_IMG = { 'INFINITY VISION': 'special-infinity', ScreenX: 'special-screenx', 'Dolby Vision+Atmos': 'special-dolby' };
 const hallCat = k => (HALL_CATS.find(([, ks]) => ks.includes(k)) || ['其他'])[0];

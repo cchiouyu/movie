@@ -353,6 +353,96 @@ const skcinemas = (fileName, name) => async () => {
   return out;
 };
 
+/* ===== 國賓 ambassador.com.tw ===== */
+// 一間影城一天一頁，有廳號，約公布到下週。版本寫在「(金鑽貴賓廳‧數位‧英文版)片名」，片名前面可能再有「（特別場）」「（INFINITY VISION）」
+// 注意：國賓的網站同時收到兩個以上的請求時，會把不同影城的場次混進同一頁，所以一定要一頁一頁抓。
+// 別人剛好同時在看也可能混到，因此用廳名＋座位數檢查：出現不是這間的廳就重抓，連續兩次一樣才採用。
+const AMB = {
+  '84b87b82-b936-4a39-b91f-e88328d33b4e': '國賓大戲院',
+  '453b2966-f7c2-44a9-b2eb-687493855d0e': '台北長春國賓影城',
+  '3301d822-b385-4aa8-a9eb-aa59d58e95c9': '新莊晶冠國賓影城',
+  '9383c5fa-b4f3-4ba8-ba7a-c25c7df95fd0': '林口昕境國賓影城',
+  '1e42d235-c3cf-4f75-a382-af60f67a4aad': '淡水禮萊國賓影城',
+};
+const AMB_TOKEN = { 數位: null, ATMOS: '杜比ATMOS廳' };
+const AMB_LANG = { 中文版: '國語版', 英文版: '英語版', 日文版: '日語版' };   // 跟威秀、開眼同樣的寫法
+const ambUrl = (id, d) => `https://www.ambassador.com.tw/home/Showtime?ID=${id}&DT=${d.replace(/-/g, '/')}`;
+function ambParse(html, d) {
+  const out = [];
+  for (const b of html.split(/<div class=['"]showtime-item['"]>/).slice(1)) {
+    const runtime = String(b.match(/time_s@2x[^>]*>\s*([^<]+)/)?.[1] || '').match(/(\d+)時(\d+)分/);
+    for (const g of b.split(/<p class=['"]tag-seat['"]>/).slice(1)) {
+      let title = text(g.slice(0, g.indexOf('</p>')));
+      const labels = [];
+      let lang = null;
+      const pre = title.match(/^\(([^)]*)\)/);
+      if (pre) {
+        title = title.slice(pre[0].length).trim();
+        for (const tok of pre[1].split(/[‧·・•]/).map(x => x.trim()).filter(Boolean)) {
+          if (tok in AMB_TOKEN) { if (AMB_TOKEN[tok]) labels.push(AMB_TOKEN[tok]); }
+          else if (/版$/.test(tok)) lang = AMB_LANG[tok] || tok;
+          else labels.push(tok);
+        }
+      }
+      for (let m; (m = title.match(/^（([^（）]+)）\s*/)) && title.length > m[0].length;) { labels.push(m[1]); title = title.slice(m[0].length); }
+      for (const m of g.matchAll(/<h6>\s*(\d{1,2}):(\d{2})\s*<\/h6>\s*<p>\s*<span class=['"]float-left info['"]>([^<]*)/g)) {
+        const hall = text(m[3]), room = hall.match(/^\S+?廳/)?.[0] || null;
+        out.push({ title, d, time: `${pad(m[1])}:${m[2]}`, labels, lang, room, hall, runtime: runtime ? +runtime[1] * 60 + +runtime[2] : null });
+      }
+    }
+  }
+  return out;
+}
+async function ambTheater(id) {
+  const first = await fetchText(ambUrl(id, todayTW()));
+  if (!first.includes(AMB[id])) throw new Error('國賓：不是場次頁');
+  const dates = [...new Set([...first.matchAll(new RegExp(`ID=${id}&(?:amp;)?DT=(\\d{4})/(\\d{2})/(\\d{2})['"]>`, 'g'))].map(m => `${m[1]}-${m[2]}-${m[3]}`))]
+    .filter(d => d >= todayTW()).sort().slice(0, 14);
+  if (!dates.length) throw new Error('國賓：找不到日期');
+  const load = async d => ambParse(await fetchText(ambUrl(id, d)), d);
+  const pages = new Map();
+  for (const d of dates) pages.set(d, await load(d));
+  // 每個廳名最常見的座位數＝這間真正的廳
+  const seen = {};
+  for (const list of pages.values()) for (const h of new Set(list.map(x => x.hall))) seen[h] = (seen[h] || 0) + 1;
+  const best = {};
+  for (const [h, n] of Object.entries(seen)) { const r = h.split(' ')[0]; best[r] = Math.max(best[r] || 0, n); }
+  const odd = list => !list.length || list.some(x => seen[x.hall] === undefined || seen[x.hall] < best[x.hall.split(' ')[0]] || seen[x.hall] === 1);
+  for (const [d, list] of pages) {
+    if (!odd(list)) continue;
+    let cur = list, ok = false;
+    for (let i = 0; i < 3 && !ok; i++) {
+      const again = await load(d);
+      ok = JSON.stringify(again) === JSON.stringify(cur);
+      cur = again;
+      if (!ok && !odd(again)) ok = true;
+    }
+    if (ok) pages.set(d, cur);
+    else { pages.set(d, []); console.warn(`  國賓 ${AMB[id]} ${d}：幾次抓到的都不一樣，這天先不用官網的`); }
+  }
+  return [...pages.values()].flat();
+}
+// 五間排隊抓（約兩分鐘），主程式一開始就先啟動，跟開眼同時進行
+let ambP = null;
+export const ambStart = () => (ambP ||= (async () => {
+  const got = new Map();
+  for (const id of Object.keys(AMB)) {
+    try { got.set(id, await ambTheater(id)); } catch (e) { got.set(id, e); }
+  }
+  return got;
+})());
+const ambassador = id => async () => {
+  const got = await ambStart();
+  if (!got.has(id)) got.set(id, await ambTheater(id));      // 上次失敗的重試
+  const list = got.get(id);
+  if (list instanceof Error) { got.delete(id); throw list; }
+  // 同一部片有不同語言版本時才標語言（五間一起看：這間只放英語版、別間有國語版也要標）
+  const key = t => t.replace(/[（(][^（）()]*[）)]\s*$/, '').replace(/\s+/g, '');
+  const langs = {};
+  for (const l of got.values()) if (Array.isArray(l)) for (const x of l) (langs[key(x.title)] ||= new Set()).add(x.lang);
+  return list.map(({ lang, hall, ...x }) => ({ ...x, labels: lang && langs[key(x.title)].size > 1 ? [...x.labels, lang] : [...x.labels] }));
+};
+
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
@@ -367,6 +457,12 @@ export const OFFICIAL = {
   '台北新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('taipei.html', /獅子林|台北新光/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1001' },
   '台北天母新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tianmu.html', /天母/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1005' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
+  // 國賓（台北、新北）：編號來自國賓官網的影城選單
+  '國賓戲院': { name: '國賓官網', fn: ambassador('84b87b82-b936-4a39-b91f-e88328d33b4e'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=84b87b82-b936-4a39-b91f-e88328d33b4e' },
+  '國賓長春影城': { name: '國賓官網', fn: ambassador('453b2966-f7c2-44a9-b2eb-687493855d0e'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=453b2966-f7c2-44a9-b2eb-687493855d0e' },
+  '國賓新莊晶冠廣場影城': { name: '國賓官網', fn: ambassador('3301d822-b385-4aa8-a9eb-aa59d58e95c9'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=3301d822-b385-4aa8-a9eb-aa59d58e95c9' },
+  '國賓林口昕境廣場': { name: '國賓官網', fn: ambassador('9383c5fa-b4f3-4ba8-ba7a-c25c7df95fd0'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=9383c5fa-b4f3-4ba8-ba7a-c25c7df95fd0' },
+  '國賓影城淡水禮萊廣場': { name: '國賓官網', fn: ambassador('1e42d235-c3cf-4f75-a382-af60f67a4aad'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=1e42d235-c3cf-4f75-a382-af60f67a4aad' },
   // 台北（含新北）、台南的威秀：代碼來自威秀官網場次頁的影城選單
   '台北信義威秀': { name: '威秀官網', fn: vieshow(['TP']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },
   'MUVIE CINEMAS台北松仁威秀': { name: '威秀官網', fn: vieshow(['MU', 'MUC']), site: 'https://www.vscinemas.com.tw/ShowTimes/' },

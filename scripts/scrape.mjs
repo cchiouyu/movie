@@ -287,6 +287,10 @@ async function scrapeArea(area) {
   const shows = [];
   const failed = [];
 
+  // 要排隊慢慢抓的官網（國賓）先開始，跟開眼同時進行
+  const officialQ = theaters.map(th => ({ th, src: Object.entries(OFFICIAL).find(([n]) => normName(n) === normName(th.name))?.[1] })).filter(x => x.src);
+  for (const { src } of officialQ) src.start?.();
+
   // 秀泰官網資料：對應到開眼的影城（用名稱比對）
   let boot = null;
   const stCorp = new Map();
@@ -344,7 +348,6 @@ async function scrapeArea(area) {
 
   // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
   // 官網偶爾會有一小段時間連不上：失敗的排到最後再試一次，還是不行才用開眼
-  const officialQ = theaters.map(th => ({ th, src: Object.entries(OFFICIAL).find(([n]) => normName(n) === normName(th.name))?.[1] })).filter(x => x.src);
   for (const job of officialQ) {
     const { th, src } = job;
     let raw;
