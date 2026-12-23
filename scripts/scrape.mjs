@@ -351,13 +351,16 @@ async function scrapeArea(area) {
   for (const job of officialQ) {
     const { th, src } = job;
     let raw;
-    try { raw = await src.fn(); }
+    const old = prev?.theaters?.find(t => t.id === th.id);
+    try { raw = await src.fn({ old }); }
     catch (e) {
       const last = job.again || /捷徑/.test(src.name);   // 新光讀的是手機存好的檔案，再試也一樣
       console.warn(`✗ ${th.name}（${src.name}）讀取失敗，${last ? '用開眼' : '最後再試一次'}：${e.message}`);
       if (last) keepOfficial(th, shows, films, prev); else officialQ.push({ th, src, again: true });
       continue;
     }
+    const partial = raw.far === false;      // 這次只問了今明兩天（喜樂時代）
+    if (raw.far !== undefined) th.farAt = raw.far ? new Date().toISOString() : old.farAt;
     const cutoff = Date.now() - 3 * 3600e3;
     raw = raw.filter(r => {
       const [y, m, d] = r.d.split('-').map(Number);
@@ -369,7 +372,9 @@ async function scrapeArea(area) {
     const atm = shows.filter(s => s.t === th.id);
     // 官網沒標廳名時（keepAtmoviesLabels）：用開眼同一部片、同一時間的標籤補上
     const atmLabel = new Map(atm.map(s => [`${s.f}|${s.time}`, s.v]));
-    const officialDates = new Set(raw.map(r => r.d));
+    const asked = new Set(raw.map(r => r.d)), today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // 凌晨 5 點換日
+    const kept = partial ? prev.shows.filter(s => s.t === th.id && s.d > today && !asked.has(s.d)) : [];   // 這次沒問的日期沿用上次的
+    const officialDates = new Set([...asked, ...kept.map(s => s.d)]);
     const keep = shows.filter(s => !(s.t === th.id && officialDates.has(s.d)));
     shows.length = 0;
     shows.push(...keep);
@@ -392,6 +397,12 @@ async function scrapeArea(area) {
       if (!v.length && src.keepAtmoviesLabels) v = atmLabel.get(`${fid}|${r.time}`) || [];
       shows.push({ f: fid, t: th.id, d: r.d, time: r.time, v, ...(r.room ? { r: r.room } : {}) });
       days[r.d] = (days[r.d] || 0) + 1;
+    }
+    for (const s of kept) {
+      const f = prev.films.find(x => x.id === s.f);
+      if (f && !films.has(f.id)) films.set(f.id, f);
+      shows.push(s);
+      days[s.d] = (days[s.d] || 0) + 1;
     }
     th.site = src.site;
     th.src = 'official';

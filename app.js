@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.61.0';
+const APP_VERSION = '1.62.0';
 
 /* ===== TMDB ===== */
 function getKey() { return (localStorage.getItem(LS.key) || '').trim(); }
@@ -2396,12 +2396,13 @@ document.addEventListener('keydown', e => {
 // 每一頁都是真的瀏覽器歷史紀錄（iOS 左滑返回時看到的上一頁快照才會正確）。
 // 每筆紀錄帶 idx；返回之後如果被「前進」手勢帶回後面的頁，就立刻退回原本那頁，不切換畫面。
 // （v1.22 改成只留兩筆紀錄的做法，會讓 iOS 返回手勢顯示空白快照而變黑畫面，已改掉）
-const NAV = { idx: 0, cur: { view: 'home', idx: 0 }, bouncing: false };
+const NAV = { idx: 0, max: 0, cur: { view: 'home', idx: 0 }, bouncing: false };   // max：最後開過的那頁；大於 idx 就是「有頁可以前進」
 const navCur = () => NAV.cur;
 function navPush(st) {
   st = { ...st, idx: NAV.idx + 1 };
-  NAV.idx = st.idx; NAV.cur = st;
+  NAV.idx = NAV.max = st.idx; NAV.cur = st;
   history.pushState(st, '');
+  edgeGuard();
 }
 // 按壓回饋：手指一碰到能點的東西就微縮、變暗，放開彈回；開始滑動就取消（不會捲動時整排閃）
 const PRESS = { el: null, x: 0, y: 0, t: 0 };
@@ -2412,14 +2413,14 @@ function pressOff(delay = 0) {
   const wait = Math.max(delay, 110 - (Date.now() - PRESS.t));   // 很快點一下也看得到
   setTimeout(() => el.classList.remove('pressed'), Math.max(0, wait));
 }
-document.addEventListener('pointerdown', e => {
-  if (e.button > 0) return;
-  const el = e.target.closest(PRESSABLE);
+function pressOn(target, x, y) {
+  const el = target?.closest(PRESSABLE);
   if (!el || el.disabled || el.matches('input, select, textarea')) return;
   pressOff();
-  PRESS.el = el; PRESS.x = e.clientX; PRESS.y = e.clientY; PRESS.t = Date.now();
+  PRESS.el = el; PRESS.x = x; PRESS.y = y; PRESS.t = Date.now();
   el.classList.add('pfx', 'pressed');
-}, { passive: true });
+}
+document.addEventListener('pointerdown', e => { if (!(e.button > 0)) pressOn(e.target, e.clientX, e.clientY); }, { passive: true });
 document.addEventListener('pointermove', e => {
   if (PRESS.el && Math.hypot(e.clientX - PRESS.x, e.clientY - PRESS.y) > 8) { PRESS.el.classList.remove('pressed'); PRESS.el = null; }
 }, { passive: true });
@@ -2427,16 +2428,91 @@ document.addEventListener('pointerup', () => pressOff(), { passive: true });
 document.addEventListener('pointercancel', () => { if (PRESS.el) { PRESS.el.classList.remove('pressed'); PRESS.el = null; } }, { passive: true });
 window.addEventListener('scroll', () => { if (PRESS.el) { PRESS.el.classList.remove('pressed'); PRESS.el = null; } }, { passive: true, capture: true });
 
+// iPhone 從螢幕右緣往左滑會「前進」到剛離開的那頁：畫面滑過去又被下面的 popstate 彈回來，看起來像亂跳。
+// 系統沒有開關可以關，但手指碰到螢幕的那一刻 preventDefault，這個手勢就不會開始。
+// 所以只有「有頁可以前進」的時候，在右緣放一條看不見的窄條擋住；窄條上的點按、捲動由程式轉給底下的畫面。
+// 左緣往右滑（返回）完全不碰。
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let guardEl = null;
+function edgeGuard() {
+  if (!IS_IOS) return;
+  (guardEl ||= makeGuard()).hidden = !(NAV.max > NAV.idx || window.navigation?.canGoForward);
+}
+function makeGuard() {
+  const g = document.createElement('div');
+  g.id = 'edge-guard';
+  document.body.append(g);
+  let d = null, raf = 0;
+  const POS = { x: 'scrollLeft', y: 'scrollTop' };
+  const below = (x, y) => { g.style.pointerEvents = 'none'; const el = document.elementFromPoint(x, y); g.style.pointerEvents = ''; return el; };
+  const scroller = (el, axis) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (axis === 'x' ? n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(cs.overflowX) : n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(cs.overflowY)) return n;
+    }
+    return axis === 'y' && !el?.closest('.sheet') && !document.body.classList.contains('at-home') ? document.scrollingElement : null;
+  };
+  // 放開後照 iOS 的減速方式繼續滑一段
+  const glide = (box, axis, v) => {
+    let last = performance.now(), pos = box[POS[axis]];
+    const step = now => {
+      const dt = Math.min(40, now - last); last = now;
+      v *= .998 ** dt; pos -= v * dt;
+      box[POS[axis]] = pos;
+      raf = Math.abs(v) > .03 && Math.abs(box[POS[axis]] - pos) < 2 ? requestAnimationFrame(step) : 0;   // 到底了就停
+    };
+    raf = requestAnimationFrame(step);
+  };
+  document.addEventListener('touchstart', () => { cancelAnimationFrame(raf); }, { passive: true, capture: true });
+  g.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const gliding = raf; raf = 0;
+    if (e.touches.length > 1) { d = null; return; }
+    const { clientX: x, clientY: y } = e.touches[0], el = below(x, y);
+    d = { x, y, el, t: Date.now(), tap: !gliding, axis: null, box: null, from: 0, start: 0, v: 0, p: 0, pt: 0 };
+    if (d.tap) pressOn(el, x, y);
+  }, { passive: false });
+  g.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!d) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    if (!d.axis) {
+      if (Math.hypot(x - d.x, y - d.y) < 8) return;
+      d.axis = Math.abs(x - d.x) > Math.abs(y - d.y) ? 'x' : 'y';
+      d.box = scroller(d.el, d.axis);
+      d.start = d.p = d.axis === 'x' ? x : y; d.pt = e.timeStamp; d.from = d.box?.[POS[d.axis]] || 0;
+      return;
+    }
+    if (!d.box) return;
+    const p = d.axis === 'x' ? x : y;
+    if (e.timeStamp > d.pt) d.v = .4 * d.v + .6 * (p - d.p) / (e.timeStamp - d.pt);
+    d.p = p; d.pt = e.timeStamp;
+    d.box[POS[d.axis]] = d.from - (p - d.start);
+  }, { passive: false });
+  g.addEventListener('touchend', e => {
+    const s = d; d = null;
+    if (!s) return;
+    pressOff();
+    if (s.axis) { if (s.box && e.timeStamp - s.pt < 80 && Math.abs(s.v) > .1) glide(s.box, s.axis, s.v); return; }
+    if (!s.tap || !s.el || Date.now() - s.t > 700) return;
+    if (s.el.matches('input, select, textarea')) s.el.focus();
+    s.el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: s.x, clientY: s.y }));
+  });
+  g.addEventListener('touchcancel', () => { d = null; pressOff(); });
+  return g;
+}
 window.addEventListener('popstate', ev => {
   const st = ev.state || { view: 'home', idx: 0 };
   const idx = st.idx || 0;
   if (NAV.bouncing) { if (idx === NAV.idx) NAV.bouncing = false; return; }
   if (idx > NAV.idx) {                       // 前進手勢：不理它，退回原本那頁
     NAV.bouncing = true;
+    NAV.max = Math.max(NAV.max, idx); edgeGuard();
     history.go(NAV.idx - idx);
     return;
   }
   NAV.idx = idx; NAV.cur = st;
+  edgeGuard();
   applyNav(st);
 });
 function applyNav(st) {
@@ -2478,6 +2554,7 @@ $('#btn-back').addEventListener('click', () => history.back());
 showCity();
 handleSetupHash();
 history.replaceState({ view: 'home', idx: 0 }, '');
+edgeGuard();
 render();
 loadShowtimes();
 loadExtraRatings();

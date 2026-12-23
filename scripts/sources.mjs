@@ -5,14 +5,14 @@
 const UA = 'Mozilla/5.0 (personal showtime viewer; low frequency)';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function fetchText(url) {
+async function fetchText(url, rest = 800) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
       const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'zh-TW' }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
       const html = await res.text();
-      await sleep(800);
+      await sleep(rest);
       return html;
     } catch (e) {
       lastErr = e;
@@ -443,6 +443,95 @@ const ambassador = id => async () => {
   return list.map(({ lang, hall, ...x }) => ({ ...x, labels: lang && langs[key(x.title)].size > 1 ? [...x.labels, lang] : [...x.labels] }));
 };
 
+/* ===== 美麗華 miramarcinemas.tw ===== */
+// 一頁列出每部片每天每個廳的時間（一般場次、特別場各一頁）；「Dolby Cinema INFINITY VISION 2D」是廳別，「中文(CHI)」是語言
+export async function miramar() {
+  const out = [];
+  for (const kind of ['standard', 'group']) {
+    const html = await fetchText('https://www.miramarcinemas.tw/Timetable/Index?cinema=' + kind);
+    const blocks = html.split(/class="timetable_list row"/).slice(1);
+    if (!blocks.length && kind === 'standard') throw new Error('美麗華：找不到電影');
+    for (const b of blocks) {
+      // 「沙丘：第三部_特別場2」「神隱少女 25周年紀念_聖誕特別場」：底線後面是場次說明
+      const [title, ...notes] = text(b.match(/class="title">([^<]*)/)?.[1] || '').split('_').map(x => x.trim()).filter(Boolean);
+      if (!title) continue;
+      const runtime = runtimeOf(b.match(/片長[:：]\s*([^<]*)/)?.[1] || '');
+      const extra = notes.flatMap(x => x.split(/\s+/)).map(x => x.replace(/\d+$/, ''));
+      const list = [];
+      for (const part of b.split(/<div class="block [0-9a-f-]{36}/).slice(1)) {
+        const dm = part.match(/^\s*(\d{1,2})月(\d{1,2})日/);
+        if (!dm) continue;
+        const room = text(part.match(/class="room">([\s\S]*?)<\/div>/)?.[1].replace(/<i[\s\S]*?<\/i>/, '') || '');
+        const labels = [];
+        let lang = null;
+        if (/IMAX/i.test(room)) labels.push('IMAX');
+        if (/Dolby ?Cinema/i.test(room)) labels.push('Dolby Cinema');
+        if (/INFINITY ?VISION/i.test(room)) labels.push('INFINITY VISION');
+        if (/3D/.test(room)) labels.push('3D');
+        const lm = room.match(/(中|英|日|韓|法)文\(/);
+        if (lm) lang = { 中: '國語版', 英: '英語版', 日: '日語版', 韓: '韓語版', 法: '法語版' }[lm[1]];
+        for (const m of part.matchAll(/class="booking_time[^"]*"[^>]*>\s*(\d{1,2}):(\d{2})/g)) {
+          // 凌晨場官網列在前一晚那天，跟開眼一樣
+          list.push({ title, d: inferDate(+dm[1], +dm[2]), time: `${pad(m[1])}:${m[2]}`, labels: [...extra, ...labels], lang, room: null, runtime });
+        }
+      }
+      const langs = new Set(list.map(x => x.lang));
+      for (const { lang, ...x } of list) out.push({ ...x, labels: lang && langs.size > 1 ? [...x.labels, lang] : x.labels });
+    }
+  }
+  return out;
+}
+
+/* ===== 喜樂時代 centuryasia.com.tw（南港、永和；西門今日店還沒加入新網站）===== */
+// 影片清單（一次）附每部片第一天的場次，其他天要一部片一天問一次。
+// 所以今明兩天每次都問，之後的日期約 6 小時才問一次，中間沿用上次的（farAt 記上次問的時間）。
+// 官網會先列出還沒公布的日期：排片最多的幾部都沒有場次，就當那天還沒公布，不再問其他片
+const century = sid => async ({ old } = {}) => {
+  const API = 'https://www.centuryasia.com.tw/Movie/';
+  const get = async path => {
+    const j = JSON.parse(await fetchText(API + path, 200));
+    if (typeof j?.status !== 'boolean') throw new Error('喜樂時代：格式不同');
+    return j.Data || [];
+  };
+  const movies = await get(`GetMovieList/${sid}`);
+  if (!movies.length) throw new Error('喜樂時代：找不到電影');
+  const out = [];
+  const add = (m, groups) => {
+    let n = 0;
+    const [, note, title] = String(m.cname).trim().match(/^(\S*(?:特別場|搶先場|首映場))\s+(.+)$/) || [null, null, String(m.cname).trim()];
+    for (const g of groups || []) for (const s of g.subtimedata || []) {
+      const t = String(s.時間).match(/^(\d{1,2}):(\d{2})$/);
+      if (!t || !/^\d{4}-\d\d-\d\d$/.test(s.showdate)) continue;
+      const [dim, lang] = String(s.SubName2 || '').split('/');
+      const room = String(s.hallname || '').match(/^\s*(\S+?廳)/)?.[1] || null;
+      out.push({ title, d: s.showdate, time: `${pad(t[1])}:${t[2]}`, labels: [...(note ? [note] : []), ...(dim && !/^2D$/i.test(dim) ? [/^DTS$/i.test(dim) ? 'DTS版' : dim] : [])], lang: lang ? lang.trim() + '版' : null, room, runtime: +m.ShowTimes || null });
+      n++;
+    }
+    return n;
+  };
+  for (const m of movies) m.n = add(m, m.timedata);
+  movies.sort((a, b) => b.n - a.n);
+  const near = addDays(todayTW(), 1);
+  const far = !old?.farAt || Date.now() - Date.parse(old.farAt) > 5.5 * 3600e3;
+  const jobs = {};
+  for (const m of movies) {
+    const first = m.timedata?.[0]?.subtimedata?.[0]?.showdate;
+    for (const x of m.datedata || []) if (x.date !== first && (far || x.date <= near)) (jobs[x.date] ||= []).push(m);
+  }
+  for (const [d, list] of Object.entries(jobs).sort()) {
+    const ask = async m => add(m, await get(`GetMovieAlltime/${sid}/${m.programid}/${d}`));
+    let got = 0;
+    for (const m of list.splice(0, 4)) got += await ask(m);
+    if (!got) continue;
+    await Promise.all([0, 1, 2].map(async () => { for (let m; (m = list.shift());) await ask(m); }));
+  }
+  const langs = {}, key = t => t.replace(/\s*彩蛋版$/, '');
+  for (const x of out) (langs[key(x.title)] ||= new Set()).add(x.lang);
+  const res = out.filter(x => far || x.d <= near).map(({ lang, ...x }) => ({ ...x, labels: lang && langs[key(x.title)].size > 1 ? [...x.labels, lang] : x.labels }));
+  res.far = far;      // false＝這次只問了今明兩天，之後的日期由主程式沿用上次的
+  return res;
+};
+
 // 影城名稱（開眼上的）→ 來源
 export const OFFICIAL = {
   '日日新影城': { name: '日日新官網', fn: srm, site: 'https://srm.com.tw/product.php?_path=product_showtimes' },
@@ -457,6 +546,9 @@ export const OFFICIAL = {
   '台北新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('taipei.html', /獅子林|台北新光/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1001' },
   '台北天母新光影城': { name: '新光官網（手機捷徑）', fn: skcinemas('tianmu.html', /天母/), site: 'https://www.skcinemas.com/Sessions/Sessions?cinemaId=1005' },
   '王牌映画影城': { name: '王牌官網', fn: ace, site: 'https://www.acecinema.com.tw/movie/all' },
+  '美麗華大直': { name: '美麗華官網', fn: miramar, keepAtmoviesLabels: true, site: 'https://www.miramarcinemas.tw/Timetable/Index?cinema=standard' },
+  '喜樂時代影城': { name: '喜樂時代官網', fn: century('Nangang'), keepAtmoviesLabels: true, site: 'https://www.centuryasia.com.tw/book.html?sid=Nangang' },
+  '永和喜樂時代影城': { name: '喜樂時代官網', fn: century('Beyond'), keepAtmoviesLabels: true, site: 'https://www.centuryasia.com.tw/book.html?sid=Beyond' },
   // 國賓（台北、新北）：編號來自國賓官網的影城選單
   '國賓戲院': { name: '國賓官網', fn: ambassador('84b87b82-b936-4a39-b91f-e88328d33b4e'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=84b87b82-b936-4a39-b91f-e88328d33b4e' },
   '國賓長春影城': { name: '國賓官網', fn: ambassador('453b2966-f7c2-44a9-b2eb-687493855d0e'), start: ambStart, keepAtmoviesLabels: true, site: 'https://www.ambassador.com.tw/home/Showtime?ID=453b2966-f7c2-44a9-b2eb-687493855d0e' },
