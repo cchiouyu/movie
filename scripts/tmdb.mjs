@@ -147,7 +147,7 @@ const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePo
 const due = (k, every) => FULL || hash(k) % every === SLOT % every;
 
 /* ---------- 比對：場次、票房榜上的片名是 TMDB 的哪一部 ---------- */
-const LANG = { 日本: 'ja', 韓國: 'ko', 泰國: 'th', 越南: 'vi', 印尼: 'id', 中華民國: 'zh cn', 中國大陸: 'zh cn', 香港: 'zh cn', 美國: 'en', 英國: 'en', 澳洲: 'en', 加拿大: 'en fr', 法國: 'fr en', 德國: 'de en', 義大利: 'it en', 西班牙: 'es ca eu gl en', 印度: 'hi ta te ml kn bn en' };
+const LANG = { 日本: 'ja', 韓國: 'ko', 泰國: 'th', 越南: 'vi', 印尼: 'id', 中華民國: 'zh', 中國大陸: 'zh cn', 香港: 'zh cn', 美國: 'en', 英國: 'en', 澳洲: 'en', 加拿大: 'en fr', 法國: 'fr en', 德國: 'de en', 義大利: 'it en', 西班牙: 'es ca eu gl en', 印度: 'hi ta te ml kn bn en' };
 const weak = [], nope = [], TW_YEAR = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
 const yearOf = r => +(r?.release_date || '').slice(0, 4) || 0;
 const search = async (q, year) => (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false', ...(year ? { year } : {}) }))?.results || [];
@@ -165,14 +165,17 @@ async function match(title, { imdb = '', maybe = '', en = '', release = '', coun
     const rs = await search(q), r = pick(rs) || (rs.length >= 20 && pick(await search(q, y)));    // 片名很常見、結果太多：再指定年份找一次
     if (r) return { id: r.id };
   }
-  // 沒有同年的同名片：有同名的舊片，而且片名寫了重映、修復，就是它（只有一個字的太容易撞名，不算）
-  const old = names[0].length > 1 && all.find(same);
-  if (old && again) return { id: old.id };
-  // TMDB 顯示的片名不一樣，但其他地區的譯名或別名一樣（只查前三部）
-  if (!old) for (const r of all.slice(0, 3)) {
-    const d = await tmdb(`/movie/${r.id}`, { append_to_response: 'translations,alternative_titles' });
-    if ([...(d?.translations?.translations || []).map(x => x.data?.title), ...(d?.alternative_titles?.titles || []).map(x => x.title)].some(t => names.includes(norm(t)))) return near(r) || again ? { id: r.id } : { id: r.id, w: 1 };
+  // 沒有同年的同名片：看同名的舊片（其他地區的譯名、別名一樣也算），台灣上映日差不到 45 天就確定是它重映（只查前四部）
+  const twDays = d => Math.min(...(d?.release_dates?.results || []).filter(x => x.iso_3166_1 === 'TW').flatMap(x => x.release_dates || []).map(x => Math.abs(Date.parse(x.release_date) - Date.parse(release)) / 864e5));
+  let old;
+  for (const r of [...all.filter(same), ...all.filter(r => !same(r))].slice(0, 4)) {
+    const d = await tmdb(`/movie/${r.id}`, { append_to_response: 'translations,alternative_titles,release_dates' });
+    if (!same(r) && ![...(d?.translations?.translations || []).map(x => x.data?.title), ...(d?.alternative_titles?.titles || []).map(x => x.title)].some(t => names.includes(norm(t)))) continue;
+    if (release && twDays(d) <= 45) return { id: r.id };
+    if (names[0].length > 1 || near(r)) old ||= r;    // 只有一個字的片名太容易撞名，年份也要對
   }
+  // 片名寫了重映、修復，或年份相近，就是它
+  if (old && (again || near(old))) return { id: old.id };
   // 不太有把握的（同名舊片、譯名或副標寫法不同）：先用，但記下來之後再重新比對
   const r = old || all.find(r => alike(r) && near(r)) || all.find(alike);
   const seen = FULL ? `　〔${all.slice(0, 4).map(r => `${r.title} ${yearOf(r) || '?'} ${r.original_language}`).join('｜') || '沒有結果'}〕` : '';
