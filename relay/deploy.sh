@@ -42,13 +42,14 @@ gcloud run deploy movie-relay --source . --region asia-east1 \
 URL=$(gcloud run services describe movie-relay --region asia-east1 --format='value(status.url)')
 
 echo "== 設定預算通知（超過門檻會寄信給你）"
+# 只算這個專案的花費；沒指定專案的話，同一個帳單帳戶的其他服務（例如 Gemini API）也會算進來
 BA=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)' | sed 's|billingAccounts/||')
 CUR=$(gcloud billing accounts describe "$BA" --format='value(currencyCode)' 2>/dev/null || echo USD)
 if [ "$CUR" = "TWD" ]; then AMT=30TWD; else AMT=1USD; fi
 if gcloud billing budgets list --billing-account="$BA" --format='value(displayName)' 2>/dev/null | grep -q 'movie-relay'; then
   echo "（已經有預算通知，略過）"
 else gcloud billing budgets create --billing-account="$BA" --display-name="movie-relay 預算" \
-  --budget-amount="$AMT" --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 \
+  --filter-projects="projects/$PROJECT" --budget-amount="$AMT" --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 \
   && echo "預算通知：$AMT" || echo "（預算通知沒設定成功，可以之後在「帳單 → 預算與快訊」手動設定）"
 fi
 
