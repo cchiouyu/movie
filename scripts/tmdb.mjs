@@ -67,14 +67,23 @@ async function each(list, fn) {
 }
 
 /* ---------- 片名 ---------- */
-const norm = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台').replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
-const clean = t => t.replace(/^\s*[（(][^（）()]*(直播|特別場|限定場)[）)]\s*/, '').replace(/\s*[（(][^（）()]{1,2}語版[）)]$/, '')
-  .replace(/[\s:：]*(數位修復版?|4K.*修復版?|經典重映|重映版?|特別場|現場直播|LIVE\s*VIEWING)$/i, '').trim() || t;
-// 兩個片名像不像：最長的相同片段占比較短的那個幾成（不到一半算 0）
+// 比對用：只留文字和數字，全形、簡體、異體字、有沒有寫「劇場版」都當成一樣
+const SAME = { 祕: '秘', 臺: '台', 爲: '為', 恒: '恆', 裏: '裡', 着: '著', 週: '周' };
+const norm = s => s2t(String(s || '')).normalize('NFKC').toLowerCase().replace(/[祕臺爲恒裏着週]/g, c => SAME[c]).replace(/劇場版|電影版/g, '').replace(/[^\p{L}\p{N}]/gu, '');
+// 拿掉版本說明：「進擊的鼓手 4K重映」→ 進擊的鼓手、「海洋奇緣 (真人版)」→ 海洋奇緣
+const NOTE = '全新|經典|數位|加碼|限定|大銀幕|修復|重映|加映|紀念|特別|導演|加長|黑白|完整|終極|真人|互動式|[一二三四五六七八九十百\\d]+[週周]年|[24]K|IMAX|3D|現場|直播|LIVE\\s*VIEWING|[國日英粵台臺韓法]語|特別場|限定場|版';
+const NOTED = new RegExp(NOTE, 'i'), NOTE_END = new RegExp(`[\\s:：·・~～\\-－—]*(?:${NOTE})\\s*$`, 'i');
+function bare(t) {
+  let s = t.replace(/劇場版|電影版|[《》「」『』【】]/g, ' ').replace(/[+＋](?=\p{Script=Han}).*$/u, '').replace(/^\s*[（(]([^（）()]*)[）)]/, (m, x) => NOTED.test(x) ? '' : m);
+  for (let p; p !== s;) { p = s; s = s.replace(/[（(\[]([^（）()\[\]]*)[）)\]]\s*$/, (m, x) => NOTED.test(x) ? '' : m).replace(NOTE_END, ''); }
+  return s.replace(/\s+(?=[：:]|\s)/g, '').replace(/[\s:：~～\-－—]+$/, '').trim() || t;
+}
+// 兩個片名像不像：最長的相同片段占比較短的那個幾成（不到一半、或片段太短的算 0，不然「未來」會對到「未來曾來過」）
 function like(a, b) {
   a = norm(a); b = norm(b);
   if (a.length > b.length) [a, b] = [b, a];
-  for (let n = a.length; n >= Math.max(2, a.length / 2); n--) for (let i = 0; i + n <= a.length; i++) if (b.includes(a.slice(i, i + n))) return n / a.length;
+  const min = Math.max(/^[\x00-\x7f]*$/.test(a) ? 5 : 3, a.length / 2);
+  for (let n = a.length; n >= min; n--) for (let i = 0; i + n <= a.length; i++) if (b.includes(a.slice(i, i + n))) return n / a.length;
   return 0;
 }
 const hasHan = s => /\p{Script=Han}/u.test(s || '');
@@ -124,6 +133,10 @@ for (const a of ['taipei', 'taichung', 'tainan']) for (const f of (await json(`$
 if (!showing.size) throw new Error('讀不到場次資料，不覆寫舊的電影資料');
 const boxList = (await json('boxoffice.json', { films: [] })).films, clList = (await json('classics.json', { films: [] })).films;
 const imdbOf = fid => ratings[fid]?.imdb?.id || ratings[fid]?.info?.imdb || '';
+// 開眼編號的數字多半就是 IMDb 編號（少數不是）；不是開眼來的片，用片名到「近期上映」找
+const digits = id => { const m = /^f[a-z]*(\d{7,9})$/i.exec(id || ''); return m ? `tt${m[1]}` : ''; };
+const nextUp = new Map((await json('soon.json', { films: [] })).films.map(f => [norm(f.title), digits(f.id)]));
+const guess = fid => digits(fid) || nextUp.get(norm(showing.get(fid))) || '';
 await mkdir(DIR, { recursive: true });
 const have = new Set((await readdir(DIR)).filter(n => /^\d+\.json$/.test(n)).map(n => parseInt(n, 10))), info = new Map();
 for (const id of have) { const d = await json(`m/${id}.json`, null); if (d) info.set(id, d); }
@@ -134,25 +147,37 @@ const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePo
 const due = (k, every) => FULL || hash(k) % every === SLOT % every;
 
 /* ---------- 比對：場次、票房榜上的片名是 TMDB 的哪一部 ---------- */
-const weak = [], TW_YEAR = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
+const LANG = { 日本: 'ja', 韓國: 'ko', 泰國: 'th', 越南: 'vi', 印尼: 'id', 中華民國: 'zh cn', 中國大陸: 'zh cn', 香港: 'zh cn', 美國: 'en', 英國: 'en', 澳洲: 'en', 加拿大: 'en fr', 法國: 'fr en', 德國: 'de en', 義大利: 'it en', 西班牙: 'es ca eu gl en', 印度: 'hi ta te ml kn bn en' };
+const weak = [], nope = [], TW_YEAR = new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
 const yearOf = r => +(r?.release_date || '').slice(0, 4) || 0;
-const search = async q => (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false' }))?.results || [];
-async function match(title, { imdb = '', en = '', release = '' } = {}) {
-  const q = clean(title), names = new Set([title, q, en].map(norm).filter(Boolean)), y = +release.slice(0, 4) || TW_YEAR;
-  const same = r => names.has(norm(r.title)) || names.has(norm(r.original_title)), near = r => !r.release_date || Math.abs(yearOf(r) - y) <= 1;
-  const alike = r => Math.max(like(q, r.title), like(q, r.original_title));
-  // 有 IMDb 編號最準；但開眼的連結偶爾是錯的，片名完全不像、年份又差很多就不用
-  if (imdb) {
-    const r = (await tmdb(`/find/${imdb}`, { external_source: 'imdb_id' }))?.movie_results?.[0];
-    if (r && (same(r) || alike(r) || !release || Math.abs(yearOf(r) - y) <= 2)) return { id: r.id };
+const search = async (q, year) => (await tmdb('/search/movie', { query: q, region: 'TW', include_adult: 'false', ...(year ? { year } : {}) }))?.results || [];
+async function match(title, { imdb = '', maybe = '', en = '', release = '', country = '' } = {}) {
+  const qs = [...new Set([title, bare(title), en].filter(Boolean))], names = [...new Set(qs.map(norm).filter(Boolean))], y = +release.slice(0, 4) || TW_YEAR, again = NOTED.test(title);
+  const same = r => names.includes(norm(r.title)) || names.includes(norm(r.original_title)), near = r => !r.release_date || Math.abs(yearOf(r) - y) <= 1;
+  const alike = r => Math.max(...qs.flatMap(q => [like(q, r.title), like(q, r.original_title)])), lang = r => !LANG[country] || LANG[country].split(' ').includes(r.original_language);
+  // 有 IMDb 編號最準；但開眼的連結偶爾是錯的，片名完全不像、年份又差很多就不用。maybe 是從開眼編號猜的，片名要像才用
+  for (const tt of new Set([imdb, maybe].filter(Boolean))) {
+    const r = (await tmdb(`/find/${tt}`, { external_source: 'imdb_id' }))?.movie_results?.[0];
+    if (r && (same(r) || alike(r) || (tt === imdb && (!release || Math.abs(yearOf(r) - y) <= 2)))) return { id: r.id };
   }
-  const rs = await search(q);
-  let r = rs.find(r => same(r) && near(r)) || rs.find(same);
-  if (!r && en) { const es = await search(en); r = es.find(r => same(r) && near(r)) || es.find(same); }
-  if (r) return { id: r.id };
-  // 片名不完全一樣（譯名、副標寫法不同）：用像的、年份相近的那一部，記下來之後再重新比對；都不像又不是最近的片就當作找不到
-  r = rs.find(r => alike(r) && near(r)) || rs.find(alike) || rs.find(near);
-  if (r) weak.push(`${title} → ${r.title}（${yearOf(r) || '?'}，像 ${Math.round(alike(r) * 100)}%）`);
+  const all = [], pick = rs => { for (const r of rs) if (lang(r) && !all.some(x => x.id === r.id)) all.push(r); return rs.find(r => same(r) && near(r)); };
+  for (const q of qs) {
+    const rs = await search(q), r = pick(rs) || (rs.length >= 20 && pick(await search(q, y)));    // 片名很常見、結果太多：再指定年份找一次
+    if (r) return { id: r.id };
+  }
+  // 沒有同年的同名片：有同名的舊片，而且片名寫了重映、修復，就是它（只有一個字的太容易撞名，不算）
+  const old = names[0].length > 1 && all.find(same);
+  if (old && again) return { id: old.id };
+  // TMDB 顯示的片名不一樣，但其他地區的譯名或別名一樣（只查前三部）
+  if (!old) for (const r of all.slice(0, 3)) {
+    const d = await tmdb(`/movie/${r.id}`, { append_to_response: 'translations,alternative_titles' });
+    if ([...(d?.translations?.translations || []).map(x => x.data?.title), ...(d?.alternative_titles?.titles || []).map(x => x.title)].some(t => names.includes(norm(t)))) return near(r) || again ? { id: r.id } : { id: r.id, w: 1 };
+  }
+  // 不太有把握的（同名舊片、譯名或副標寫法不同）：先用，但記下來之後再重新比對
+  const r = old || all.find(r => alike(r) && near(r)) || all.find(alike);
+  const seen = FULL ? `　〔${all.slice(0, 4).map(r => `${r.title} ${yearOf(r) || '?'} ${r.original_language}`).join('｜') || '沒有結果'}〕` : '';
+  if (r) weak.push(`${title} → ${r.title}（${yearOf(r) || '?'}，${same(r) ? '同名' : `像 ${Math.round(alike(r) * 100)}%`}）${seen}`);
+  else nope.push(`${title}${seen}`);
   return r ? { id: r.id, w: 1 } : { none: 1 };
 }
 
@@ -165,17 +190,17 @@ await each(showing.keys(), async fid => {
   const wrong = tt && info.get(old?.id)?.imdb_id && info.get(old.id).imdb_id !== tt;   // 後來才查到的 IMDb 編號跟比對的不是同一部
   if (old?.id && !old.w && !wrong && !FULL) return;
   if (old && !due(fid, 3)) return;                // 上次找不到、或比對得不太有把握的，約 6 小時再試一次
-  films[fid] = await match(showing.get(fid), { imdb: tt, en: x.info?.en, release: x.info?.release });
+  films[fid] = await match(showing.get(fid), { imdb: tt, maybe: guess(fid), en: x.info?.en, release: x.info?.release });
 });
 const byName = new Map();                         // 片名一樣的直接用，不用再查一次
-for (const [fid, x] of Object.entries(ratings)) if (imdbOf(fid)) byName.set(norm(x.title), { imdb: imdbOf(fid) });
+for (const [fid, x] of Object.entries(ratings)) if (imdbOf(fid) || x.info?.en) byName.set(norm(x.title), { imdb: imdbOf(fid), en: x.info?.en });
 for (const [fid, t] of showing) if (films[fid]?.id && !films[fid].w) byName.set(norm(t), { id: films[fid].id });
 await each(boxList, async f => {
   const k = boKey(f), old = box[k], hit = byName.get(norm(f.name));
   if (hit?.id) { box[k] = { id: hit.id }; return; }
   if (old?.id && !old.w && !FULL) return;
   if (old && !due(k, 84)) return;
-  box[k] = await match(f.name, { imdb: hit?.imdb, release: f.release });
+  box[k] = await match(f.name, { imdb: hit?.imdb, en: hit?.en, release: f.release, country: f.country });
 });
 await each(clList, async f => {
   const old = classics[f.id];
@@ -248,8 +273,7 @@ else await writeFile(OUT, `{"updated":"${new Date().toISOString()}",\n"films":${
 
 const count = o => { const v = Object.values(o); return `${v.filter(x => x.id).length}／${v.length}`; };
 console.log(`查了 ${used} 次。上映中 ${count(content.films)}、票房榜 ${count(content.box)}、經典榜 ${count(content.classics)}、即將上映 ${content.soon.length}；介紹 ${Object.keys(m).length} 部，這次改了 ${wrote} 部`);
-const none = [...showing].filter(([fid]) => content.films[fid]?.none).map(([, t]) => t);
-if (none.length) console.log(`TMDB 找不到（上映中）：${none.join('、')}`);
-if (weak.length) console.log(`片名不完全一樣：\n  ${weak.join('\n  ')}`);
+if (nope.length) console.log(`TMDB 找不到：\n  ${nope.join('\n  ')}`);
+if (weak.length) console.log(`不太有把握，先用、之後再比對：\n  ${weak.join('\n  ')}`);
 if (fails.length) console.log(`::warning::有 ${fails.length} 次沒抓成，沿用上次的：${[...new Set(fails)].slice(0, 5).join('、')}`);
 if (stop) { console.log(`::error::${stop.message}`); if (/401/.test(stop.message)) process.exit(1); }
