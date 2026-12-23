@@ -901,7 +901,7 @@ html.sb-dark::after { content: ''; position: fixed; left: 0; right: 0; top: env(
 
 /* ===== v1.55：城市街景當背景（最底層，淡淡的；圖是 assets/3d/city-<區域>.webp） ===== */
 /* 整頁同一個底色（街景最上面那個最淡的顏色往上延伸到全部） */
-html[data-area="taipei"] { --tint: #e2efe8; --city: url("assets/3d/city-taipei.webp?v=2"); }
+html[data-area="taipei"] { --tint: #e1eef9; --city: url("assets/3d/city-taipei.webp?v=2"); }
 html[data-area="taichung"] { --tint: #f9e5dd; --city: url("assets/3d/city-taichung.webp?v=2"); }
 html[data-area="tainan"] { --tint: #e3dff2; --city: url("assets/3d/city-tainan.webp?v=2"); }
 :root { --cityh: clamp(50px, calc((var(--apph, 100dvh) - 480px) * .255 + 24px), 128px); }   /* 首頁最底下留給街景（含最下面那排字）的高度 */
