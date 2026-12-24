@@ -21,7 +21,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60   # 開眼連假前一次放出 7～8 天的場次，會跑到 17 分鐘以上；超過上限那次就整個不會更新
     steps:
       - uses: actions/checkout@v7
         with:
