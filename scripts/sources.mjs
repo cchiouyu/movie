@@ -316,30 +316,27 @@ export async function in89() {
 // 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1001 台北獅子林、1005 台北天母），
 // Base64 編碼後存到 Gist（一間一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
 const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
-let gistP = null;   // 四間共用同一次讀取
-// 匿名讀取一小時只能 60 次，而且跟同一個網址的其他人共用，偶爾會被擋（HTTP 403）；排程帶內建的 GITHUB_TOKEN 就有自己的次數。
-// 沒有權杖（在自己的電腦跑）或用權杖讀不到，就匿名讀
-async function skcGist() {
-  const token = process.env.GITHUB_TOKEN;
-  const read = auth => fetch(`https://api.github.com/gists/${SKC_GIST}`, {
-    headers: { 'user-agent': UA, accept: 'application/vnd.github+json', ...auth },
-    signal: AbortSignal.timeout(20000),
-  });
-  let res = token ? await read({ authorization: `Bearer ${token}` }).catch(() => null) : null;
-  if (token && !res?.ok) console.log(`新光 Gist：用權杖讀不到（${res ? 'HTTP ' + res.status : '連線失敗'}），改成匿名讀取`);
-  if (!res?.ok) res = await read();
-  if (!res.ok) throw new Error(`新光 Gist HTTP ${res.status}`);
-  return res.json();
+// 內容讀原始檔；GitHub 的 API 只用來看更新時間：它匿名一小時只能問 60 次，而且跟同一個網址的其他人共用，偶爾會被擋（HTTP 403），
+// 被擋時就靠頁面上的日期判斷新舊。兩邊都讀不到才算失敗。（排程內建的 GITHUB_TOKEN 不能讀 Gist，帶了也沒用）
+const SKC_RAW = `https://gist.githubusercontent.com/cchiouyu/${SKC_GIST}/raw/`;
+async function skcGet(url, as) {
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+    return r.ok ? [await r[as]()] : [null, `HTTP ${r.status}`];
+  } catch { return [null, '連線失敗']; }
 }
+let gistP = null;   // API 四間共用同一次
 // name：場次頁上目前選中的影城要符合這個名稱，避免手機抓錯間
 const skcinemas = (fileName, name) => async () => {
-  const gist = await (gistP ||= skcGist());
-  const file = gist.files?.[fileName];
-  if (!file) throw new Error(`新光 Gist 沒有 ${fileName}（手機捷徑還沒設定這間）`);
-  let content = file.content;
-  if (file.truncated) content = await (await fetch(file.raw_url, { signal: AbortSignal.timeout(20000) })).text();
-  const ageH = (Date.now() - Date.parse(gist.updated_at)) / 3600e3;
+  const [[raw, rawErr], [gist, apiErr]] = await Promise.all([skcGet(SKC_RAW + fileName, 'text'), gistP ||= skcGet(`https://api.github.com/gists/${SKC_GIST}`, 'json')]);
+  const file = gist?.files?.[fileName];
+  if (gist && !file) throw new Error(`新光 Gist 沒有 ${fileName}（手機捷徑還沒設定這間）`);
+  const ageH = gist ? (Date.now() - Date.parse(gist.updated_at)) / 3600e3 : 0;
   if (ageH > 30) throw new Error(`新光 Gist 已經 ${Math.round(ageH)} 小時沒更新（捷徑沒跑？）`);
+  const content = raw ?? (file && !file.truncated ? file.content : null);
+  if (content == null) throw new Error(`新光 Gist 讀不到（原始檔 ${rawErr}、API ${apiErr || '只給一部分'}）`);
+  if (rawErr) console.log(`新光 ${fileName}：原始檔 ${rawErr}，改用 API 的內容`);
+  if (apiErr) console.log(`新光 ${fileName}：API ${apiErr}，看不到更新時間，照頁面上的日期判斷新舊`);
   const html = Buffer.from(content.trim(), 'base64').toString('utf8');
   const active = html.match(/movie-selected active"><\/div>[\s\S]*?<strong>([^<]+)<\/strong>/)?.[1]?.trim();
   if (!active) throw new Error('新光：Gist 內容不是場次頁');
