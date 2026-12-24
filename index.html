@@ -19,12 +19,12 @@
   <!-- 從手機主畫面打開才是 App；用瀏覽器打開只顯示「加到主畫面」的教學（install.js），app.js 和資料都不會載入 -->
   <script>
     var APP = navigator.standalone || ['standalone', 'minimal-ui'].some(function (m) { return matchMedia('(display-mode: ' + m + ')').matches; });
-    var BOOT = APP ? ['vendor/s2t.js?v=1', 'app.js?v=133'] : ['install.js?v=1'];
+    var BOOT = APP ? ['vendor/s2t.js?v=1', 'app.js?v=134'] : ['install.js?v=1'];
     if (!APP) document.documentElement.className = 'web';
     BOOT.forEach(function (u) { document.write('<link rel="preload" as="script" href="' + u + '">'); });
   </script>
   <style>.web body > :not(#install) { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=86" />
+  <link rel="stylesheet" href="style.css?v=87" />
 </head>
 <body>
   <!-- 最底層：選到的城市的街景（app.js 的 showCity） -->

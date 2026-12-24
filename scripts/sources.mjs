@@ -316,12 +316,18 @@ export async function in89() {
 // 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1001 台北獅子林、1005 台北天母），
 // Base64 編碼後存到 Gist（一間一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
 const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
-let gistP = null;   // 三間共用同一次讀取
+let gistP = null;   // 四間共用同一次讀取
+// 匿名讀取一小時只能 60 次，而且跟同一個網址的其他人共用，偶爾會被擋（HTTP 403）；排程帶內建的 GITHUB_TOKEN 就有自己的次數。
+// 沒有權杖（在自己的電腦跑）或用權杖讀不到，就匿名讀
 async function skcGist() {
-  const res = await fetch(`https://api.github.com/gists/${SKC_GIST}`, {
-    headers: { 'user-agent': UA, accept: 'application/vnd.github+json' },
+  const token = process.env.GITHUB_TOKEN;
+  const read = auth => fetch(`https://api.github.com/gists/${SKC_GIST}`, {
+    headers: { 'user-agent': UA, accept: 'application/vnd.github+json', ...auth },
     signal: AbortSignal.timeout(20000),
   });
+  let res = token ? await read({ authorization: `Bearer ${token}` }).catch(() => null) : null;
+  if (token && !res?.ok) console.log(`新光 Gist：用權杖讀不到（${res ? 'HTTP ' + res.status : '連線失敗'}），改成匿名讀取`);
+  if (!res?.ok) res = await read();
   if (!res.ok) throw new Error(`新光 Gist HTTP ${res.status}`);
   return res.json();
 }

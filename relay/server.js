@@ -1,4 +1,4 @@
-// 台灣機房的代抓服務：只替排程抓新光、威秀、王牌的官網（這些網站擋國外主機）
+// 台灣機房的代抓服務：只替排程抓威秀、王牌的官網（這兩個網站擋國外主機；新光連台灣機房也擋，改用 iPhone 捷徑）
 // 部署在 Google Cloud Run（asia-east1 彰化），由 GitHub Actions 的 scripts/scrape.mjs 呼叫
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
