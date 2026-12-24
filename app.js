@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.67.2';
+const APP_VERSION = '1.67.3';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
