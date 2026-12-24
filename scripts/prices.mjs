@@ -44,7 +44,8 @@ const SKC = {
 };
 
 /* ===== 秀泰 ===== */
-// 官網只列 2D 的價錢，3D 和長片只寫「依規定補差額」沒寫金額：3D 用網路上查到的（大巨蛋 +70，有人實際買到；其他 +60），長片跟其他家一樣
+// 公開資料只有 2D 的價錢。加價寫在官網「票價說明」頁的表格下面（寫死在網頁程式裡，所以這裡也手動寫）：
+// 3D +60（大巨蛋 +70）；片長超過 2.5／3／3.5 小時 +20／+30／+40（就是 LONG）；HFR +10（還沒有這種場次，沒算）
 const SHOWTIMES = { 大巨蛋: 't02a13', 欣欣: 't02d03', 樹林: 't02e13', 站前: 't04410', 文心: 't04411' };
 async function showtimes() {
   const j = JSON.parse(await fetchText('https://capi.showtimes.com.tw/4/app/bootstrap')), out = {};
