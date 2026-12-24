@@ -2,7 +2,8 @@
 // halls＝2D 全票、d3＝3D 全票、long＝片長加價 [滿幾分鐘, 加多少, 之後每幾分鐘, 再加多少]，App 照每一場的版本和片長算出那一場的全票
 // - 秀泰：官網的公開資料；美麗華、國賓：官網的票價頁；威秀：官網的影城介紹頁（擋國外主機，要經代抓服務 relay/）
 // - 這次讀不到的影城沿用上次的；數字跟上次差太多當成讀錯，也沿用上次的
-// - 官網沒列的不寫，App 顯示「—」：站前秀泰的 4DX、日日新至尊廳、豐原 in89 的 BOOM；新光官網擋雲端主機，讀不到
+// - 新光官網擋雲端主機，讀不到，票價手動寫在下面的 SKC
+// - 官網沒列的不寫，App 顯示「—」：站前秀泰的 4DX、日日新至尊廳、豐原 in89 的 BOOM
 import fs from 'node:fs';
 import { fetchText, fetchRelay, text } from './sources.mjs';
 
@@ -12,9 +13,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // 官網上的寫法 → App 的廳名（app.js 的 HALL_CATS）。順序重要：ULTRA 4DX 要在 4DX 前面
 const HALLS = [
-  [/ULTRA/i, 'ULTRA 4DX'], [/4DX/i, '4DX'], [/SCREEN ?X/i, 'ScreenX'], [/IMAX/i, 'IMAX'], [/TITAN/i, 'TITAN'], [/D-?BOX/i, 'D-BOX'],
+  [/ULTRA/i, 'ULTRA 4DX'], [/4DX/i, '4DX'], [/MX4D/i, 'MX4D'], [/SCREEN ?X/i, 'ScreenX'], [/IMAX/i, 'IMAX'], [/TITAN/i, 'TITAN'], [/D-?BOX/i, 'D-BOX'],
   [/Dolby ?Cinema/i, 'Dolby Cinema'], [/Dolby ?Vision/i, 'Dolby Vision+Atmos'], [/ATMOS|國賓鉅院/i, '杜比 ATMOS'], [/LED|Miraclass/i, 'LED'],
   [/MUCROWN/i, 'MUCROWN'], [/GOLD ?CLASS/i, 'Gold Class'], [/REMMI/i, 'REMMI'], [/丹普/, '丹普'], [/金鑽/, '金鑽貴賓廳'], [/巨幕/, '巨幕'],
+  [/LUXE/i, 'LUXE'], [/OSIM|天王廳/i, 'BOX-OSIM 天王廳'],
 ];
 // 3D 的票價先記成「3D 廳名」，最後存檔時再分開
 const hallOf = s => { const k = HALLS.find(([re]) => re.test(s))?.[1]; return k && (/3D/.test(s) ? '3D ' : '') + k; };
@@ -31,10 +33,19 @@ function setLong(tid, s) {
   long[tid] = ok ? r : was;
 }
 
-// 影城用開眼的編號（跟場次資料一樣）。每個來源回傳 { 影城: { 廳: 票價 } }，套票寫成 [票價, 說明]
+// 影城用開眼的編號（跟場次資料一樣）。每個來源回傳 { 影城: { 廳: 票價 } }，套票寫成 [票價, 說明]，長片也要加價的套票是 [票價, 說明, 1]
+
+/* ===== 新光（手動，2026/12/24）===== */
+// 天母、台中照官網的票價公告（3D +60、長片 +20），天王廳只賣套票，公告也寫明長片要加價
+// 台南是網路上 2026 年整理的：同一份整理的台中票價跟官網一樣，跟官網團體票價的差距也跟台中一樣
+const SKC = {
+  t02d04: { '杜比 ATMOS': 380, 'BOX-OSIM 天王廳': [900, '套票', 1] },
+  t04401: { MX4D: 560, 'Dolby Vision+Atmos': 400, LUXE: 370 },
+  t06607: { 'Dolby Vision+Atmos': 380, LUXE: 350 },
+};
 
 /* ===== 秀泰 ===== */
-// 官網只列 2D 的價錢，3D 和長片只寫「依規定補差額」沒寫金額：3D 用實際買到的票價（大巨蛋 +70、其他 +60），長片跟其他家一樣
+// 官網只列 2D 的價錢，3D 和長片只寫「依規定補差額」沒寫金額：3D 用網路上查到的（大巨蛋 +70，有人實際買到；其他 +60），長片跟其他家一樣
 const SHOWTIMES = { 大巨蛋: 't02a13', 欣欣: 't02d03', 樹林: 't02e13', 站前: 't04410', 文心: 't04411' };
 async function showtimes() {
   const j = JSON.parse(await fetchText('https://capi.showtimes.com.tw/4/app/bootstrap')), out = {};
@@ -121,6 +132,10 @@ async function vieshow() {
 
 const now = {};      // 影城 → 廳（3D 的是「3D 廳名」）→ 票價
 for (const [pre, set] of [['', old.halls], ['3D ', old.d3]]) for (const [k, o] of Object.entries(set || {})) for (const tid in o) (now[tid] ||= {})[pre + k] = o[tid];
+for (const [tid, o] of Object.entries(SKC)) {
+  now[tid] = { ...o, ...Object.fromEntries(Object.entries(o).filter(([, p]) => !Array.isArray(p)).map(([k, p]) => ['3D ' + k, p + 60])) };
+  long[tid] = LONG;
+}
 const price = x => Array.isArray(x) ? x[0] : x;
 let ok = 0;
 for (const r of await Promise.allSettled(Object.entries({ 秀泰: showtimes, 美麗華: miramar, 國賓: ambassador, 威秀: vieshow }).map(async ([name, fn]) => {

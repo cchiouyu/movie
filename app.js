@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.67.1';
+const APP_VERSION = '1.67.2';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -1811,17 +1811,17 @@ const HALL_KEYS = [
   [/^B[.．]O[.．]X[.．]?$|OSIM|天王廳/i, 'BOX-OSIM 天王廳'],
 ];
 const HALL_CATS = [
-  ['大銀幕', ['IMAX', 'Dolby Cinema', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LED', '巨幕']],
+  ['大銀幕', ['IMAX', 'Dolby Cinema', 'TITAN', 'INFINITY VISION', 'ScreenX', 'LUXE', 'LED', '巨幕']],
   ['動感', ['4DX', 'ULTRA 4DX', 'MX4D', 'D-BOX']],
   ['音效', ['Dolby Vision+Atmos', '杜比 ATMOS', 'BOOM']],
-  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', 'LUXE', '丹普', 'VIP', '至尊廳', '金鑽貴賓廳', 'BOX-OSIM 天王廳']],
+  ['豪華座椅', ['Gold Class', 'MUCROWN', 'REMMI', '丹普', 'VIP', '至尊廳', '金鑽貴賓廳', 'BOX-OSIM 天王廳']],
 ];
 // 特殊廳卡片的中文說明（不確定的寫保守一點）
 const HALL_DESC = {
-  IMAX: 'IMAX 大銀幕', 'Dolby Cinema': '杜比影院：杜比視界＋全景聲', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
+  IMAX: 'IMAX 大銀幕', 'Dolby Cinema': '杜比影院：杜比視界＋全景聲', TITAN: '威秀巨型銀幕', 'INFINITY VISION': '迪士尼認證大銀幕', ScreenX: '三面環繞銀幕', LUXE: 'RealD 巨幕＋杜比全景聲', LED: 'LED 直視銀幕', 巨幕: '大銀幕',
   '4DX': '動感座椅＋風、水等特效', 'ULTRA 4DX': '4DX＋三面環繞銀幕', MX4D: '動感座椅＋環境特效', 'D-BOX': '動感座椅',
   'Dolby Vision+Atmos': '杜比視界＋全景聲', '杜比 ATMOS': '杜比全景聲', BOOM: '強化音效廳',
-  'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', LUXE: '豪華座椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅', 金鑽貴賓廳: '國賓的電動沙發座椅',
+  'Gold Class': '頂級沙發座椅＋餐飲', MUCROWN: '威秀頂級廳，座椅可調＋餐飲', REMMI: '芬蘭設計的人體工學椅', 丹普: '丹普記憶床墊座椅', VIP: 'VIP 座椅', 至尊廳: '豪華座椅', 金鑽貴賓廳: '國賓的電動沙發座椅',
   'BOX-OSIM 天王廳': '全廳按摩椅，AI 偵測身形、溫熱按摩',
 };
 const HALL_IMG = { 'INFINITY VISION': 'special-infinity', ScreenX: 'special-screenx', 'Dolby Vision+Atmos': 'special-dolby' };
@@ -1839,26 +1839,26 @@ function hallStats(list) {
   return new Map([...m.entries()].sort((a, b) => b[1] - a[1]));
 }
 // 特殊廳的官方票價（scripts/prices.mjs 每月 1、15 號跟各影城官網對一次，data/prices.json）
-// halls＝2D 全票、d3＝3D 全票（廳 → 影城 → 票價，套票是 [票價, 說明]），long＝片長加價（影城 → [滿幾分鐘, 加多少, 之後每幾分鐘, 再加多少]）
+// halls＝2D 全票、d3＝3D 全票（廳 → 影城 → 票價，套票是 [票價, 說明, 長片要不要加價]），long＝片長加價（影城 → [滿幾分鐘, 加多少, 之後每幾分鐘, 再加多少]）
 const PR = { data: null, loading: false, at: 0 };
 async function loadPrices() {
   if (await loadData(PR, 'prices.json', 6 * 3600e3, 600e3) && state.view === 'hall') render();
 }
-// 那一場的官方全票：2D 或 3D 的票價，片長夠長的再加價（套票是固定的價錢）
+// 那一場的官方全票 [票價, 套票說明]：2D 或 3D 的票價，片長夠長的再加價（套票只有官網寫明的才加）
 function showPrice(k, s) {
   const p = PR.data?.[s.v.includes('3D') ? 'd3' : 'halls']?.[k]?.[s.t];
-  if (!p || Array.isArray(p)) return p;
-  const [from, add, step, more] = PR.data.long?.[s.t] || [], over = ST.data.filmById[s.f]?.runtime - from;
-  return over >= 0 ? p + add + Math.floor(over / step) * more : p;
+  if (!p) return null;
+  const [base, note, plus = !note] = [].concat(p), [from, add, step, more] = PR.data.long?.[s.t] || [], over = ST.data.filmById[s.f]?.runtime - from;
+  return [plus && over >= 0 ? base + add + Math.floor(over / step) * more : base, note];
 }
 const NO_OWN_PRICE = 'INFINITY VISION';   // 這是大銀幕的認證標章，票價看那一場在哪個廳
 // 卡片右下角：卡片上這些場次的全票，不一樣就寫範圍，都查不到寫「—」
 function hallPrice(k, list) {
   if (!PR.data) return '';
   if (k === NO_OWN_PRICE) return '依影廳';
-  const all = [...new Set(list.map(s => showPrice(k, s)).filter(Boolean))];
+  const all = list.map(s => showPrice(k, s)).filter(Boolean);
   if (!all.length) return '—';
-  const p = all.map(x => [].concat(x)[0]), lo = Math.min(...p), hi = Math.max(...p), note = all.length === 1 && all[0][1];
+  const p = all.map(x => x[0]), lo = Math.min(...p), hi = Math.max(...p), note = all.every(x => x[1] === all[0][1]) && all[0][1];
   return `${note ? note + ' ' : ''}$${lo}${hi > lo ? '–' + hi : ''}`;
 }
 const priceTag = s => `<span class="hc-p ${s.includes('$') ? '' : 'none'}">${esc(s)}</span>`;

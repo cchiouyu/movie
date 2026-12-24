@@ -19,7 +19,7 @@
   <!-- 從手機主畫面打開才是 App；用瀏覽器打開只顯示「加到主畫面」的教學（install.js），app.js 和資料都不會載入 -->
   <script>
     var APP = navigator.standalone || ['standalone', 'minimal-ui'].some(function (m) { return matchMedia('(display-mode: ' + m + ')').matches; });
-    var BOOT = APP ? ['vendor/s2t.js?v=1', 'app.js?v=130'] : ['install.js?v=1'];
+    var BOOT = APP ? ['vendor/s2t.js?v=1', 'app.js?v=131'] : ['install.js?v=1'];
     if (!APP) document.documentElement.className = 'web';
     BOOT.forEach(function (u) { document.write('<link rel="preload" as="script" href="' + u + '">'); });
   </script>
