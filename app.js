@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.67.7';
+const APP_VERSION = '1.68.0';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -185,7 +185,7 @@ function fillLengths() { for (const f of ST.data?.films || []) f.runtime = TM.da
 // 總表的內容放進各頁原本用的快取（跟手機自己查到的格式一樣），也存在手機裡，下次一打開就有海報
 function applyTmdb() {
   const { films, box, classics, soon, m } = TM.data, t = Date.now(), put = (to, from, fn) => { for (const k in from) to[k] = fn(from[k]); };
-  put(RT.cache, films, x => x.none ? { none: 1, t } : { id: x.id, v: m[x.id]?.[0] || 0, n: m[x.id]?.[1] || 0, p: x.p, pop: x.pop, g: x.g, ol: x.ol, t });
+  put(RT.cache, films, x => x.none ? { none: 1, t } : { id: x.id, v: m[x.id]?.[0] || 0, n: m[x.id]?.[1] || 0, p: x.p, pop: x.pop, g: x.g, ol: x.ol, d: x.d, t });
   put(BOP.cache ||= load(LS.boPoster, {}), box, x => ({ p: x.p || '', id: x.id || 0, at: t }));
   put(CLZ.cache ||= load(LS.classic, {}), classics, x => ({ t: x.t || '', p: x.p || '', id: x.id || 0, at: t }));
   SOON.list = soon.map(x => ({ ...x, cert: x.cert.map(twCert).find(Boolean) || '', ct: t })); SOON.t = t; SOON.error = null;
@@ -1597,7 +1597,12 @@ function filmSummary(fid, dayShows) {
   return { f, r, halls, lang, n: dayShows.length, up: dayShows.filter(s => s.start > now).length, ths: new Set(dayShows.map(s => s.t)).size, first: dayShows[0] };
 }
 
-function posterCard(x, { dateNote = '' } = {}) {
+// 在 from～to 之間上映的話，傳回上映日（有好幾個就用最近的），沒有就是空的。開眼寫的是第一次上映的日期，重新上映的日期在 TMDB 才有，所以兩邊都看
+const releasedIn = (fid, from, to) => [XR.data?.films?.[fid]?.info?.release, ...(RT.cache[fid]?.d || [])].filter(d => d >= from && d <= to).sort().pop() || '';
+
+// dateNote：最下面一行改寫這個；rel：上映日，寫在剩幾場的前面
+function posterCard(x, { dateNote = '', rel = '' } = {}) {
+  const left = rel ? `${rel} 上映 · ${x.up ? `剩 ${x.up} 場` : '已開演'}` : x.up ? `${x.ths} 間 · 剩 ${x.up} 場` : `${x.first?.d < today() ? '' : '今天'}已全部開演`;
   const f = x.f;
   const img = x.r?.p ? posterImg(x.r.p) : `<div class="noimg ph">${PH_ICO}</div>`;
   const rs = RATING_SHORT[f.rating] || '';
@@ -1611,7 +1616,7 @@ function posterCard(x, { dateNote = '' } = {}) {
       <div class="name">${esc(f.title)}</div>
       <div class="meta">${esc(meta || ' ')}</div>
       <div class="halls">${x.halls.slice(0, 1).map(h => `<span>${esc(h)}</span>`).join('')}${x.halls.length > 1 ? `<span class="more">+${x.halls.length - 1}</span>` : ''}</div>
-      <div class="meta">${dateNote || (x.up ? `${x.ths} 間 · 剩 ${x.up} 場` : `${x.first?.d < today() ? '' : '今天'}已全部開演`)}</div>
+      <div class="meta">${dateNote || left}</div>
     </button>`;
 }
 function shelf(title, cards, sub = '') {
@@ -1662,8 +1667,10 @@ function renderFilmView() {
   } else {
     const all = [...items].sort(byCount);
     const rows = [shelf('熱映中', all.map(x => posterCard(x)), `${all.length} 部 · 依場次多寡`)];
-    const sp = all.filter(x => x.halls.length);
-    rows.push(shelf('特殊廳上映', sp.map(x => posterCard(x)), 'IMAX、4DX、TITAN…'));
+    // 最新上映：選到的這天往前算 7 天（含這天）內上映的，新的在前；同一天上映的照場次多寡
+    const to = ST.date || today(), [y, mo, dd] = to.split('-').map(Number), from = ymd(new Date(y, mo - 1, dd - 6));
+    const fresh = all.map(x => ({ x, d: releasedIn(x.f.id, from, to) })).filter(o => o.d).sort((a, b) => b.d.localeCompare(a.d));
+    rows.push(shelf('最新上映', fresh.map(o => posterCard(o.x, { rel: `${+o.d.slice(5, 7)}/${+o.d.slice(8)}` })), '近 7 天 · 由新到舊'));
     const good = all.filter(x => x.r && !x.r.none && x.r.n >= 10 && x.r.v >= 7).sort((a, b) => b.r.v - a.r.v);
     rows.push(shelf('好評推薦', good.map(x => posterCard(x)), 'TMDB 7 分以上'));
     // 依類型（TMDB）

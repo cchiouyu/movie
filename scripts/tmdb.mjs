@@ -254,6 +254,8 @@ for (const id of every.keys()) if (info.has(id)) { const x = num.get(id), o = pr
 for (const [id, o] of Object.entries(prev.m)) if (!m[id] && have.has(+id) && day - (o[2] || day) < 7) m[id] = [o[0], o[1], o[2] || day];
 for (const id of have) if (!m[id]) await unlink(new URL(`${id}.json`, DIR));
 
+// 台灣的院線上映日（小規模 2、正式 3；重新上映的也在裡面）：App 的「最新上映」用。比對得不太有把握的片不放，免得放到別部片的日期
+const inCinemas = d => [...new Set((d.release_dates.results[0]?.release_dates || []).filter(r => (r.type === 2 || r.type === 3) && r.release_date).map(r => r.release_date))].sort();
 function pack(list, old, fn) {
   const out = {};
   for (const k of Object.keys(list).sort()) {
@@ -265,7 +267,7 @@ function pack(list, old, fn) {
   return out;
 }
 const content = {
-  films: pack(films, prev.films, (d, o, k) => ({ p: d.poster_path || '', pop: num.get(d.id)?.pop ?? (o?.id === d.id ? o.pop : 0), g: d.genres.map(g => g.id), ol: d.original_language || '', ...(rt.has(k) ? { rt: rt.get(k) } : {}) })),
+  films: pack(films, prev.films, (d, o, k) => ({ p: d.poster_path || '', pop: num.get(d.id)?.pop ?? (o?.id === d.id ? o.pop : 0), g: d.genres.map(g => g.id), ol: d.original_language || '', ...(rt.has(k) ? { rt: rt.get(k) } : {}), ...(!films[k].w && inCinemas(d).length ? { d: inCinemas(d) } : {}) })),
   box: pack(box, prev.box, d => ({ p: d.poster_path || '' })),
   classics: pack(classics, prev.classics, d => ({ t: d.title, p: d.poster_path || '' })),
   soon: soon.sort((a, b) => a.release_date.localeCompare(b.release_date) || (b.popularity || 0) - (a.popularity || 0)).map(x => {
