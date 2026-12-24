@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.67.0';
+const APP_VERSION = '1.67.1';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -1838,20 +1838,27 @@ function hallStats(list) {
   }
   return new Map([...m.entries()].sort((a, b) => b[1] - a[1]));
 }
-// 特殊廳的官方票價（scripts/prices.mjs 每月 1、15 號跟各影城官網對一次，data/prices.json）：廳 → 影城 → 2D 全票；套票是 [票價, 說明]
+// 特殊廳的官方票價（scripts/prices.mjs 每月 1、15 號跟各影城官網對一次，data/prices.json）
+// halls＝2D 全票、d3＝3D 全票（廳 → 影城 → 票價，套票是 [票價, 說明]），long＝片長加價（影城 → [滿幾分鐘, 加多少, 之後每幾分鐘, 再加多少]）
 const PR = { data: null, loading: false, at: 0 };
 async function loadPrices() {
   if (await loadData(PR, 'prices.json', 6 * 3600e3, 600e3) && state.view === 'hall') render();
 }
-const priceOf = (k, t) => PR.data?.halls?.[k]?.[t];
+// 那一場的官方全票：2D 或 3D 的票價，片長夠長的再加價（套票是固定的價錢）
+function showPrice(k, s) {
+  const p = PR.data?.[s.v.includes('3D') ? 'd3' : 'halls']?.[k]?.[s.t];
+  if (!p || Array.isArray(p)) return p;
+  const [from, add, step, more] = PR.data.long?.[s.t] || [], over = ST.data.filmById[s.f]?.runtime - from;
+  return over >= 0 ? p + add + Math.floor(over / step) * more : p;
+}
 const NO_OWN_PRICE = 'INFINITY VISION';   // 這是大銀幕的認證標章，票價看那一場在哪個廳
-// 卡片右下角：這一區每間有這個廳的影城，票價不一樣就寫範圍，都查不到寫「—」
-function hallPrice(k, ths) {
+// 卡片右下角：卡片上這些場次的全票，不一樣就寫範圍，都查不到寫「—」
+function hallPrice(k, list) {
   if (!PR.data) return '';
   if (k === NO_OWN_PRICE) return '依影廳';
-  const list = ths.map(t => priceOf(k, t)).filter(Boolean);
-  if (!list.length) return '—';
-  const p = list.map(x => [].concat(x)[0]), lo = Math.min(...p), hi = Math.max(...p), note = list.length === 1 && list[0][1];
+  const all = [...new Set(list.map(s => showPrice(k, s)).filter(Boolean))];
+  if (!all.length) return '—';
+  const p = all.map(x => [].concat(x)[0]), lo = Math.min(...p), hi = Math.max(...p), note = all.length === 1 && all[0][1];
   return `${note ? note + ' ' : ''}$${lo}${hi > lo ? '–' + hi : ''}`;
 }
 const priceTag = s => `<span class="hc-p ${s.includes('$') ? '' : 'none'}">${esc(s)}</span>`;
@@ -1872,18 +1879,18 @@ function renderHallView() {
   // 廳別可多選；一個都沒選就看這個分類的全部廳
   state.halls = (state.halls || []).filter(k => catHalls.includes(k));
   const picked = state.halls.length ? state.halls : catHalls;
-  // 每個廳在這一區有哪些影城；查不到票價的影城列在卡片下面，才不會以為卡片上的價錢每一間都一樣
-  const ths = new Map(catHalls.map(k => [k, new Set()])), miss = new Map();
-  for (const s of up) for (const v of s.v) if (verClass(v) === 'special') ths.get(hallKey(v))?.add(s.t);
-  if (PR.data) for (const [k, ts] of ths) if (k !== NO_OWN_PRICE) for (const t of ts) if (!priceOf(k, t)) (miss.get(t) || miss.set(t, []).get(t)).push(k);
-  const missing = [...miss].map(([t, ks]) => `${shortTh(ST.data.theaterById[t]?.name)}（${ks.join('、')}）`).join('、');
+  // 每張卡片有哪些場次；查不到票價的影城列在卡片下面，才不會以為卡片上的價錢每一間都一樣
+  const on = new Map(catHalls.map(k => [k, []])), miss = new Map();
+  for (const s of up) for (const k of showHalls(s)) on.get(k)?.push(s);
+  if (PR.data) for (const [k, list] of on) if (k !== NO_OWN_PRICE) for (const s of list) if (!showPrice(k, s)) (miss.get(s.t) || miss.set(s.t, new Set()).get(s.t)).add(k);
+  const missing = [...miss].map(([t, ks]) => `${shortTh(ST.data.theaterById[t]?.name)}（${[...ks].join('、')}）`).join('、');
   const chips = `<div class="chips">${catOrder.map(c => `<button class="chip ${c === state.hallCat ? 'on' : ''}" data-action="hall-cat" data-cat="${esc(c)}">${esc(c)} <span class="n">${cats.get(c)}</span></button>`).join('')}</div>
     <div class="hall-cards">${catHalls.map(k => `<button class="hcard ${state.halls.includes(k) ? 'on' : ''}" data-action="hall" data-hall="${esc(k)}">
         ${HALL_IMG[k] ? `<img class="hc-ico" src="assets/ui/${HALL_IMG[k]}.webp" alt="" aria-hidden="true">` : ''}
         <span class="hc-t">${esc(k)}</span><span class="hc-d">${esc(HALL_DESC[k] || '特殊廳')}</span>
-        <span class="hc-b"><span class="hc-n">${stats.get(k)} 場</span>${priceTag(hallPrice(k, [...ths.get(k)]))}</span></button>`).join('')}</div>
-    ${PR.data ? `<p class="hint hc-note">票價是官網的 2D 全票，3D 和片長較長的會加價。${missing ? `<br>還沒有票價：${esc(missing)}` : ''}</p>` : ''}`;
-  const hallsOf = s => [...new Set(s.v.filter(v => verClass(v) === 'special').map(hallKey))].filter(k => picked.includes(k));
+        <span class="hc-b"><span class="hc-n">${stats.get(k)} 場</span>${priceTag(hallPrice(k, on.get(k)))}</span></button>`).join('')}</div>
+    ${PR.data ? `<p class="hint hc-note">票價是官網全票，3D 和長片（150 分以上）的加價都算進去了，網路訂票的手續費另計。${missing ? `<br>還沒有票價：${esc(missing)}` : ''}</p>` : ''}`;
+  const hallsOf = s => showHalls(s).filter(k => picked.includes(k));
   const mine = ST.data.shows.filter(s => hallsOf(s).length);
   const dates = stDates().filter(d => mine.some(s => s.d === d && s.start > now));
   pickDate(dates);
