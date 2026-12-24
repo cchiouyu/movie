@@ -1,6 +1,6 @@
 name: 連線測試
 
-# 只能手動執行：試跑特殊廳票價（不提交、不影響 App）
+# 只能手動執行：看威秀官網各版本的片長（不提交、不影響 App）
 on:
   workflow_dispatch:
 
@@ -16,13 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: |
-          node scripts/prices.mjs
-          cat data/prices.json
-          echo "== 再跑一次，應該完全一樣"
-          cp data/prices.json /tmp/a.json
-          node scripts/prices.mjs
-          diff /tmp/a.json data/prices.json && echo 一樣
+      - run: node scripts/probe-len.mjs
         env:
           RELAY_URL: ${{ secrets.RELAY_URL }}
           RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
