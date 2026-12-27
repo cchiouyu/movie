@@ -5,7 +5,7 @@
 // - 其他影城：開眼電影網
 // 由 GitHub Actions 定時執行（.github/workflows/showtimes.yml），也可在本機執行：node scripts/scrape.mjs [taipei|taichung|tainan …]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { OFFICIAL } from './sources.mjs';
+import { OFFICIAL, gistFile } from './sources.mjs';
 
 const BASE = 'https://www.atmovies.com.tw';
 // id：開眼的區域代號（台北區包含新北）；exclude：不收的二輪戲院，早就上映過的片會被當成「即將上映」
@@ -101,17 +101,32 @@ const stName = s => normName(s).replace(/^台[北中南]/, '');
 const normTitle = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 
+const stData = j => { const p = j?.payload || j; if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了'); return p; };
+// 官網拒絕排程時（2026/12/26 起 HTTP 403）：讀手機「捷徑」存到 Gist 的同一份資料。直接存的 JSON、或 Base64 過的都可以
+async function getShowtimesGist() {
+  const s = await gistFile('showtimes.json', '秀泰');
+  let j; try { j = JSON.parse(/^\s*[{<]/.test(s) ? s : Buffer.from(s, 'base64').toString('utf8')); } catch { throw new Error('秀泰 Gist 的內容不是場次資料（手機也被官網擋了？）'); }
+  const p = stData(j), first = Math.min(...Object.values(p.eventsForCorporations).flatMap(c => (c.events || []).map(e => Date.parse(e.startedAt) || Infinity)));
+  // 官網只列當天之後的場次：最早的一場在前天以前，就是手機沒有更新到
+  if (!(first > Date.now() - 48 * 3600e3)) throw new Error('秀泰 Gist 是舊資料');
+  return p;
+}
 async function getShowtimesBootstrap() {
+  try { return await getShowtimesOfficial(); }
+  catch (e) {
+    const p = await getShowtimesGist().catch(g => { throw new Error(`${e.message}；${g.message}`); });
+    console.log(`秀泰官網讀不到（${e.message}），用手機捷徑存的`);
+    return p;
+  }
+}
+async function getShowtimesOfficial() {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(SHOWTIMES_API, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const j = await res.json();
-      const p = j.payload || j;
-      if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了');
-      return p;
+      return stData(await res.json());
     } catch (e) {
-      if (i >= 2) throw e;
+      if (i >= 2 || e.message === 'HTTP 403') throw e;       // 403 是官網拒絕，不要一直試
       await sleep(5000 * (i + 1));
     }
   }

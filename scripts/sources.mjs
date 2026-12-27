@@ -312,9 +312,8 @@ export async function in89() {
   return out;
 }
 
-/* ===== 新光 skcinemas.com（經 iPhone 捷徑上傳到 Gist）===== */
-// 新光擋所有雲端主機，只好由手機的「捷徑」定時抓場次頁（cinemaId=1003 台中中港、1002 台南西門、1001 台北獅子林、1005 台北天母），
-// Base64 編碼後存到 Gist（一間一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
+/* ===== iPhone 捷徑上傳到 Gist 的檔案（新光、秀泰）===== */
+// 有的官網擋雲端主機，只好由手機的「捷徑」定時抓，存到 Gist（一個來源一個檔），這裡再讀回來。沒有檔案、資料太舊（手機沒跑）就丟錯，改用開眼。
 const SKC_GIST = '42f24f5c44b10f1ea31b5e77d6183908';
 // 內容讀原始檔；GitHub 的 API 只用來看更新時間：它匿名一小時只能問 60 次，而且跟同一個網址的其他人共用，偶爾會被擋（HTTP 403），
 // 被擋時就靠頁面上的日期判斷新舊。兩邊都讀不到才算失敗。（排程內建的 GITHUB_TOKEN 不能讀 Gist，帶了也沒用）
@@ -325,19 +324,25 @@ async function skcGet(url, as) {
     return r.ok ? [await r[as]()] : [null, `HTTP ${r.status}`];
   } catch { return [null, '連線失敗']; }
 }
-let gistP = null;   // API 四間共用同一次
-// name：場次頁上目前選中的影城要符合這個名稱，避免手機抓錯間
-const skcinemas = (fileName, name) => async () => {
+let gistP = null;   // API 每個檔共用同一次
+export async function gistFile(fileName, who) {
   const [[raw, rawErr], [gist, apiErr]] = await Promise.all([skcGet(SKC_RAW + fileName, 'text'), gistP ||= skcGet(`https://api.github.com/gists/${SKC_GIST}`, 'json')]);
   const file = gist?.files?.[fileName];
-  if (gist && !file) throw new Error(`新光 Gist 沒有 ${fileName}（手機捷徑還沒設定這間）`);
+  if (gist && !file) throw new Error(`${who} Gist 沒有 ${fileName}（手機捷徑還沒設定）`);
   const ageH = gist ? (Date.now() - Date.parse(gist.updated_at)) / 3600e3 : 0;
-  if (ageH > 30) throw new Error(`新光 Gist 已經 ${Math.round(ageH)} 小時沒更新（捷徑沒跑？）`);
+  if (ageH > 30) throw new Error(`${who} Gist 已經 ${Math.round(ageH)} 小時沒更新（捷徑沒跑？）`);
   const content = raw ?? (file && !file.truncated ? file.content : null);
-  if (content == null) throw new Error(`新光 Gist 讀不到（原始檔 ${rawErr}、API ${apiErr || '只給一部分'}）`);
-  if (rawErr) console.log(`新光 ${fileName}：原始檔 ${rawErr}，改用 API 的內容`);
-  if (apiErr) console.log(`新光 ${fileName}：API ${apiErr}，看不到更新時間，照頁面上的日期判斷新舊`);
-  const html = Buffer.from(content.trim(), 'base64').toString('utf8');
+  if (content == null) throw new Error(`${who} Gist 讀不到（原始檔 ${rawErr}、API ${apiErr || '只給一部分'}）`);
+  if (rawErr) console.log(`${who} ${fileName}：原始檔 ${rawErr}，改用 API 的內容`);
+  if (apiErr) console.log(`${who} ${fileName}：API ${apiErr}，看不到更新時間，照內容的日期判斷新舊`);
+  return content.trim();
+}
+
+/* ===== 新光 skcinemas.com ===== */
+// 一間一個檔，內容是場次頁（cinemaId=1003 台中中港、1002 台南西門、1001 台北獅子林、1005 台北天母）的 Base64。
+// name：場次頁上目前選中的影城要符合這個名稱，避免手機抓錯間
+const skcinemas = (fileName, name) => async () => {
+  const html = Buffer.from(await gistFile(fileName, '新光'), 'base64').toString('utf8');
   const active = html.match(/movie-selected active"><\/div>[\s\S]*?<strong>([^<]+)<\/strong>/)?.[1]?.trim();
   if (!active) throw new Error('新光：Gist 內容不是場次頁');
   if (!name.test(active)) throw new Error(`新光：${fileName} 裡是「${active}」，影城不對`);
