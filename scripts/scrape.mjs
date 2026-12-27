@@ -178,6 +178,22 @@ function showtimesShows(boot, corpId, theaterId, films) {
   return out;
 }
 
+/** 開眼跟官網的片名差很多的片（「復仇者聯盟5」和「復仇者聯盟：末日崛起」）：傳回 [片, TMDB 的台灣片名]，跟官網寫的一樣。
+ *  平常靠秀泰官網的英文片名連起來，秀泰讀不到時靠這個；比對得不太有把握的不用 */
+async function tmdbNames(list) {
+  const out = [];
+  let tm = {};
+  try { tm = JSON.parse(await readFile(new URL('../data/tmdb.json', import.meta.url), 'utf8')).films || {}; } catch {}
+  for (const f of list) {
+    if (/^(st|o)/.test(f.id) || !tm[f.id]?.id || tm[f.id].w) continue;
+    try {
+      const t = JSON.parse(await readFile(new URL(`../data/m/${tm[f.id].id}.json`, import.meta.url), 'utf8')).title;
+      if (t && normTitle(t) !== normTitle(f.title)) out.push([f, t]);
+    } catch {}
+  }
+  return out;
+}
+
 /** 片名結尾的版本說明（前面空一格或用括號）：「彩蛋版」「特別場」。「劇場版」「電影版」是片名的一部分，不拆 */
 function baseTitle(title) {
   const m = title.match(/^(.{2,}?)(?:\s+|\s*[（(])([^\s（()）：:]{1,10}(?:版|場))[）)]?$/);
@@ -296,6 +312,31 @@ function keepOfficial(th, shows, films, prev) {
   console.log(`  ${th.name}：沿用上次官網的 ${add.length} 場（之後的日期）`);
 }
 
+/** 秀泰官網讀不到、改用開眼時：開眼沒寫廳號，站前秀泰就分不出 1 館、2 館。用上次官網的補：同一片、同一天、同一時間就是同一場
+ *  （官網排好的廳幾乎不改）。補好的會存起來，下次接著用；SCREENX、4DX 這類固定在同一個廳的，新的場次也補得到 */
+const FIXED_HALL = /SCREENX|4DX|Dolby|LG LED|REMMI|丹普/;
+function carryRooms(th, shows, films, prev) {
+  const mine = shows.filter(s => s.t === th.id && !s.r), old = (prev?.shows || []).filter(s => s.t === th.id && s.r);
+  if (!mine.length || !old.length) return;
+  const name = new Map(prev.films.map(f => [f.id, normTitle(f.title)])), at = new Map(), hall = new Map();
+  const put = (m, k, x) => (m.get(k) || m.set(k, new Set()).get(k)).add(x);
+  const fixed = v => v.filter(x => FIXED_HALL.test(x)).map(x => x.replace(/^3D /, ''));
+  for (const s of old) {
+    for (const f of [s.f, name.get(s.f)]) if (f) put(at, `${s.d}|${s.time}|${f}`, s);
+    for (const v of fixed(s.v)) put(hall, v, s.r);
+  }
+  const only = rooms => { const u = [...new Set(rooms)]; return u.length === 1 ? u[0] : null; };   // 同一時間有兩個廳，分不出來就不寫
+  let n = 0;
+  for (const s of mine) {
+    const same = [...(at.get(`${s.d}|${s.time}|${s.f}`) || at.get(`${s.d}|${s.time}|${normTitle(films.get(s.f)?.title)}`) || [])];
+    const v = fixed(s.v), room = only(v.flatMap(x => [...(hall.get(x) || [])])) || only(same.filter(o => !v.length || fixed(o.v).some(x => v.includes(x))).map(o => o.r));
+    if (!room) continue;
+    s.r = room; n++;
+    if (same.some(o => o.r === room && o.v.includes('INFINITY VISION')) && !s.v.includes('INFINITY VISION')) s.v = [...s.v, 'INFINITY VISION'];   // 開眼也沒寫這個
+  }
+  console.log(`  ${th.name}：用上次官網的廳號補了 ${n}／${mine.length} 場`);
+}
+
 const RETRY_GAP = 60e3;
 const showDay = () => new Date(Date.now() + (8 - 5) * 3600e3).toISOString().slice(0, 10);   // 台灣的今天，凌晨 5 點換日
 let bootP = null;   // 秀泰官網的資料一次就有全台灣，三個區域共用
@@ -320,7 +361,7 @@ async function scrapeArea(area) {
 
   // 秀泰官網資料：對應到開眼的影城（用名稱比對）
   let boot = null;
-  const stCorp = new Map();
+  const stCorp = new Map(), fromSt = new Set();   // fromSt：這次讀到秀泰官網的影城
   try {
     boot = await (bootP ||= getShowtimesBootstrap().catch(e => { bootP = null; throw e; }));
     for (const c of boot.corporations || []) {
@@ -363,6 +404,7 @@ async function scrapeArea(area) {
     if (list.length) {
       th.site = `https://www.showtimes.com.tw/events?corpId=${corpId}`;
       th.src = 'showtimes';
+      fromSt.add(th.id);
       shows.push(...list);
       const days = {};
       list.forEach(s => { days[s.d] = (days[s.d] || 0) + 1; });
@@ -376,6 +418,7 @@ async function scrapeArea(area) {
 
   // 其他有官網來源的影城：官網有公布的日期就用官網的，沒有的日期保留開眼
   // 官網偶爾會有一小段時間連不上：失敗的排到最後再試，還是不行才用開眼
+  const akaOf = new Map((await tmdbNames(films.values())).map(([f, t]) => [f.id, t]));
   for (const job of officialQ) {
     const { th, src } = job;
     let raw;
@@ -410,7 +453,7 @@ async function scrapeArea(area) {
     shows.length = 0;
     shows.push(...keep);
 
-    const byTitle = new Map([...films.values()].map(f => [normTitle(f.title), f.id]));
+    const byTitle = new Map([...[...akaOf].map(([id, t]) => [normTitle(t), id]), ...[...films.values()].map(f => [normTitle(f.title), f.id])]);
     const days = {};
     for (const r of raw) {
       let title = r.title, fid = byTitle.get(normTitle(title));
@@ -425,6 +468,7 @@ async function scrapeArea(area) {
         if (!films.has(fid)) films.set(fid, { id: fid, title, runtime: r.runtime || null, rating: null });
         byTitle.set(normTitle(title), fid);
       }
+      if (akaOf.has(fid) && normTitle(r.title).startsWith(normTitle(akaOf.get(fid)))) films.get(fid).title = akaOf.get(fid);   // 片名用官網的
       let v = [...new Set([...extra, ...r.labels])];
       if (!v.length && src.keepAtmoviesLabels) v = atmLabel.get(`${fid}|${r.time}`) || [];
       shows.push({ f: fid, t: th.id, d: r.d, time: r.time, v, ...(r.room ? { r: r.room } : {}) });
@@ -488,22 +532,28 @@ async function scrapeArea(area) {
     // 「劇場版 片名」有的影城不寫「劇場版」
     const LIVE = /現場直播|LIVE ?VIEWING/gi;
     const nameKey = t => (t.search(LIVE) < 0 ? '' : '直播') + (normTitle(t.replace(LIVE, '').replace(/^\s*(劇場版|電影版)|(劇場版|電影版)\s*$/g, '')) || normTitle(t));
+    const aka = new Map((await tmdbNames(rest)).map(([f, t]) => [nameKey(t), f]));
     const byName = new Map();
     for (const f of rest) if (!byName.has(nameKey(f.title))) byName.set(nameKey(f.title), f);
     for (const f of rest) {
       if (!/^(st|o)/.test(f.id)) continue;
       const b = baseTitle(f.title);
-      const same = byName.get(nameKey(f.title)), g = same !== f ? same : b.label && byName.get(nameKey(b.base));
+      const same = byName.get(nameKey(f.title)), whole = same !== f ? same : aka.get(nameKey(f.title));
+      const base = b.label && byName.get(nameKey(b.base)), viaBase = b.label && !base && aka.get(nameKey(b.base));
+      const g = whole || base || viaBase;
       if (!g || g === f || (enOf(f) && enOf(g) && enOf(f) !== enOf(g))) continue;
-      if (same === f) tag(f, b.label);
+      if (!whole) tag(f, b.label);
       remap.set(f.id, g.id);
       if (/^(st|o)/.test(g.id) && f.title.length < g.title.length) g.title = f.title;   // 留比較簡潔的寫法
       g.runtime ||= f.runtime; g.rating ||= f.rating;
       console.log(`合併同一部片：${g.title}＝${f.title}`);
+      if (same === f && (whole || viaBase)) g.title = whole ? f.title : b.base;   // 靠 TMDB 連起來的：片名用官網的
     }
     for (const s of shows) while (remap.has(s.f)) s.f = remap.get(s.f);
     for (const f of films.values()) delete f.variant;
   }
+
+  for (const th of theaters) if (/秀泰/.test(th.name) && !fromSt.has(th.id)) carryRooms(th, shows, films, prev);
 
   // 去除重複、排序
   const key = s => `${s.d}|${s.t}|${s.f}|${s.time}|${s.v.join('/')}|${s.r || ''}`;
