@@ -116,7 +116,7 @@ function chuanliu(base, label) {
             const labels = [];
             // 「2D-英語」「3D-國語」「中文發音」「『3D』片名」「英文發音(最後一天)」→ 拆成 3D、語言版本、說明；2D 不標
             for (const part of glabel.split(title).join('-').split(/[-－（()）『』「」【】]+/).map(x => x.trim()).filter(Boolean)) {
-              if (/^(2D|數位|開放現場預劃)$/i.test(part)) continue;
+              if (/^(2D|數位|開放現場預.*)$/i.test(part)) continue;
               labels.push(/^[^\s]+語$/.test(part) ? part + '版' : langLabel(part));
             }
             const h = hallOf(m[3]);

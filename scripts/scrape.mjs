@@ -98,7 +98,7 @@ const normName = s => String(s || '').replace(/\s|影城|戲院/g, '');
 // 秀泰官網叫「台北欣欣秀泰」、開眼叫「欣欣秀泰」：比對時不看開頭的城市名
 const stName = s => normName(s).replace(/^台[北中南]/, '');
 // 比對片名時忽略標點、空白，並把常見異體字視為相同
-const normTitle = s => String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
+const normTitle = s => String(s || '').normalize('NFKC').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
   .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 
 const stData = j => { const p = j?.payload || j; if (!p?.eventsForCorporations || !p?.programs) throw new Error('秀泰資料格式改了'); return p; };
@@ -193,9 +193,22 @@ function showtimesShows(boot, corpId, theaterId, films) {
   return out;
 }
 
+/** 英文片名幾乎一樣：各家偶爾打錯一兩個字母（秀泰「THE ANGRY BIRD MOVIE 3」少了 s），數字要一樣。中文片名已經對上時才用 */
+function enNear(a, b) {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 8 || Math.abs(a.length - b.length) > 2 || a.replace(/\D/g, '') !== b.replace(/\D/g, '')) return false;
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length] <= 2;
+}
+const enOnly = s => String(s || '').replace(/^.*[\u3400-\u9fff][^A-Za-z\d]*/, '').trim();
 /** 開眼跟官網的片名差很多的片（「復仇者聯盟5」和「復仇者聯盟：末日崛起」）：傳回 [片, TMDB 的台灣片名]，跟官網寫的一樣。
  *  平常靠秀泰官網的英文片名連起來，秀泰讀不到時靠這個；比對得不太有把握的不用 */
-async function tmdbNames(list) {
+async function tmdbNames(list, all = false) {                    // all：片名一樣的也要
   const out = [];
   let tm = {};
   try { tm = JSON.parse(await readFile(new URL('../data/tmdb.json', import.meta.url), 'utf8')).films || {}; } catch {}
@@ -203,26 +216,36 @@ async function tmdbNames(list) {
     if (/^(st|o)/.test(f.id) || !tm[f.id]?.id || tm[f.id].w) continue;
     try {
       const t = JSON.parse(await readFile(new URL(`../data/m/${tm[f.id].id}.json`, import.meta.url), 'utf8')).title;
-      if (t && normTitle(t) !== normTitle(f.title)) out.push([f, t]);
+      if (t && (all || normTitle(t) !== normTitle(f.title))) out.push([f, t]);
     } catch {}
   }
   return out;
 }
 
-/** 片名結尾的版本說明（前面空一格或用括號）：「彩蛋版」「特別場」。「劇場版」「電影版」是片名的一部分，不拆 */
+/** 片名結尾的版本說明（前面空一格或用括號），可以有好幾段：「彩蛋版」「特別場」「彩蛋版【末日模式】」。
+ *  「劇場版」「電影版」「【無限列車篇】」是片名的一部分，不拆；直播另外處理 */
 function baseTitle(title) {
-  const m = title.match(/^(.{2,}?)(?:\s+|\s*[（(])([^\s（()）：:]{1,10}(?:版|場))[）)]?$/);
-  return m && !/(劇場|電影|動畫|真人|影集)版$/.test(m[2]) ? { base: m[1].trim(), label: m[2] } : { base: title, label: null };
+  let base = title;
+  const labels = [];
+  for (;;) {
+    const br = base.match(/^(.{2,}?)\s*(?:[（(]([^（）()]{1,20})[）)]|[【〔\[]([^【】〔〕\[\]]{1,20})[】〕\]])$/);
+    const m = br ? [0, br[1], (br[2] || br[3]).trim()] : base.match(/^(.{2,}?)\s+([^\s（()）：:【】]{1,10}(?:版|場|模式))$/);
+    const note = m && !/直播|LIVE/i.test(m[2]) && !SEQUEL.test(m[2]) && !/[篇部集章季]$/.test(m[2]) && (br?.[3] || /(版|場|模式)$/.test(m[2]));
+    if (!note) return { base: base.trim(), labels };
+    base = m[1]; labels.unshift(m[2]);
+  }
 }
 
 // 接在片名後面、看起來是版本或活動的字（「沙丘：第三部」的「第三部」不是，那是另一部片）
-const VERSION = /(版|場|趴|重映|修復|紀念|直播)$/, FORMAT = /^(IMAX|4DX|[23]D|\d+K|數位|經典|全新|LIVE|VIEWING|INFINITY|VISION)$/i;
+const VERSION = /(版|場|趴|模式|重映|修復|紀念|直播)$/, FORMAT = /^(IMAX|4DX|[23]D|\d+K|數位|經典|全新|LIVE|VIEWING|INFINITY|VISION)$/i;
 const SEQUEL = /^第.{1,3}[部集章季篇]|^([一二三四五六七八九十\d]+[部集章季篇]?|[上下][集部篇]?|[前後]篇)$|(劇場|電影|動畫|真人|影集)版$/;
 const isVersion = (s, tail) => s.split(' ').every(x => (tail.test(x) || FORMAT.test(x)) && !SEQUEL.test(x));
 // 特別活動的場次：這一區沒有原本那部片可以併時，也從片名拆出來
 const EVENT = '(?:特別|搶先|首映|點映|優先|限定|見面|應援|口碑|夜貓|跑趴)場';
 const EVENT_TAIL = new RegExp(`^(.{2,}?)[\\s\\-－]+([^\\s\\-－]{0,8}${EVENT})$`), STUCK = new RegExp(`(版|重映|修復|${EVENT})$`);
 function splitVariant(name, byTitle) {
+  const b = baseTitle(name), known = b.labels.length && byTitle.get(normTitle(b.base));
+  if (known) return { fid: known, label: b.labels.join('｜') };       // ｜：normVersions 會拆成兩個標籤
   const paren = name.match(/^(.*?)\s*[（(]([^（）()]+)[）)]\s*$/);
   if (paren && !SEQUEL.test(paren[2].trim())) {
     const fid = byTitle.get(normTitle(paren[1]));
@@ -296,6 +319,8 @@ function normVersions(list) {
       // 「IV 4DX」「IV 3D版」「Dolby Cinema INFINIT…」（開眼會截斷）：INFINITY VISION 和另一種規格分開
       const iv = part.match(/^IV\s+(.+)$/i) || part.match(/^(Dolby ?Cinema)\s*INFINIT.*$/i);
       if (iv) { part = iv[1].replace(/^3D版$/, '3D'); out.push('INFINITY VISION'); }
+      const two = part.match(/^INFINITY ?VISION\s+(\S.*)$/i);
+      if (two) { part = two[1]; out.push('INFINITY VISION'); }
       // 「LUXE-3D」「MX4D-3D」
       const dim = part.match(/^(.+?)[-－]([23]D)$/i);
       if (dim) { part = dim[1]; out.push(dim[2].toUpperCase()); }
@@ -516,31 +541,36 @@ async function scrapeArea(area) {
     try { info = JSON.parse(await readFile(RATINGS, 'utf8')).films || {}; } catch {}
     const groups = new Map();
     for (const f of films.values()) {
-      const en = EN_TITLE.get(f.id) || info[f.id]?.info?.en;
+      const en = EN_TITLE.get(f.id) || enOnly(info[f.id]?.info?.en);
       const k = en && normTitle(en);
       if (k && k.length >= 4) (groups.get(k) || groups.set(k, []).get(k)).push(f);
     }
     const remap = new Map();
     // 片名後面多接的版本說明改成場次標籤（秀泰曾把整部片暫時改名成「…末日崛起 彩蛋版」）
-    const tag = (f, label) => { for (const s of shows) if (s.f === f.id && !s.v.includes(label)) s.v = [...s.v, label]; };
+    const tag = (f, labels) => { for (const s of shows) if (s.f === f.id) s.v = [...new Set([...s.v, ...normVersions(labels)])]; };
+    const twName = new Map((await tmdbNames(films.values(), true)).map(([f, t]) => [f.id, t]));
     for (const fs of groups.values()) {
       if (fs.length < 2) continue;
       const target = fs.find(f => !/^(st|o)/.test(f.id)) || fs[0];
       console.log(`合併同一部片：${fs.map(f => f.title).join('＝')}`);
-      const own = baseTitle(target.title).label;
+      const own = baseTitle(target.title).labels;
       for (const f of fs) {
         if (f === target) continue;
         const b = baseTitle(f.title);
-        if (b.label && b.label !== own) { tag(f, b.label); f.title = b.base; f.variant = true; }
+        const more = b.labels.filter(x => !own.includes(x));
+        if (more.length) { tag(f, more); f.title = b.base; f.variant = true; }
         remap.set(f.id, target.id);
       }
       const names = fs.filter(f => f !== target && /^(st|o)/.test(f.id));
       const official = names.find(f => !f.variant) || names[0];
-      if (official) target.title = official.title;
+      // 官網又在片名後面多接了看不懂的字：用 TMDB 的台灣片名（開眼自己就有寫的不算，例如「進擊的鼓手 4K重映」）
+      const t = twName.get(target.id), n = normTitle(t), longer = x => normTitle(x).startsWith(n) && normTitle(x) !== n;
+      if (official) target.title = n && longer(official.title) && !longer(target.title) && !SEQUEL.test(normTitle(official.title).slice(n.length)) ? t : official.title;
       for (const f of fs) if (f !== target) { target.runtime ||= f.runtime; target.rating ||= f.rating; }
     }
     // 沒有英文片名可以比對的（威秀、新光等官網）：片名一樣，或只差版本說明，就是同一部
-    const enOf = f => normTitle(EN_TITLE.get(f.id) || info[f.id]?.info?.en || '');
+    // 開眼的英文片名前面有時候黏著中文副標：「：全家總動員 The Angry Birds Movie 3」
+    const enOf = f => normTitle(EN_TITLE.get(f.id) || enOnly(info[f.id]?.info?.en));
     const used = new Set(shows.map(s => s.f));
     const rest = [...films.values()].filter(f => used.has(f.id) && !remap.has(f.id)).sort((a, b) => /^(st|o)/.test(a.id) - /^(st|o)/.test(b.id));
     // 「(現場直播) 片名: LIVE VIEWING」「片名現場直播」是同一場直播（跟沒寫直播的分開，那可能是之後的電影版）；
@@ -554,10 +584,10 @@ async function scrapeArea(area) {
       if (!/^(st|o)/.test(f.id)) continue;
       const b = baseTitle(f.title);
       const same = byName.get(nameKey(f.title)), whole = same !== f ? same : aka.get(nameKey(f.title));
-      const base = b.label && byName.get(nameKey(b.base)), viaBase = b.label && !base && aka.get(nameKey(b.base));
+      const cut = b.labels.length > 0, base = cut && byName.get(nameKey(b.base)), viaBase = cut && !base && aka.get(nameKey(b.base));
       const g = whole || base || viaBase;
-      if (!g || g === f || (enOf(f) && enOf(g) && enOf(f) !== enOf(g))) continue;
-      if (!whole) tag(f, b.label);
+      if (!g || g === f || (enOf(f) && enOf(g) && !enNear(enOf(f), enOf(g)))) continue;
+      if (!whole) tag(f, b.labels);
       remap.set(f.id, g.id);
       if (/^(st|o)/.test(g.id) && f.title.length < g.title.length) g.title = f.title;   // 留比較簡潔的寫法
       g.runtime ||= f.runtime; g.rating ||= f.rating;

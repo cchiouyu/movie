@@ -128,7 +128,7 @@ function safeUrl(u) {
 }
 
 // App 版本：每次推上去都要加一，並同步更新 version.json；首頁底部會顯示，用來確認手機上開的是不是最新版
-const APP_VERSION = '1.68.2';
+const APP_VERSION = '1.68.3';
 
 // 畫面每次重畫都會叫一次各種背景查詢；失敗後要先歇一下，不然沒網路或金鑰錯誤時會不停地查、不停地重畫
 const RETRY_GAP = 30e3;
@@ -1205,7 +1205,7 @@ function ratingBadge(rating) {
 const shortTh = name => String(name || '').replace(/^(MUVIE CINEMAS\s*)?台[北中南]/, '').replace(/(影城|戲院)$/, '');
 
 function normTitle(s) {
-  return String(s || '').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
+  return String(s || '').normalize('NFKC').toLowerCase().replace(/祕/g, '秘').replace(/臺/g, '台')
     .replace(/[\s:：·・\-－—_,，.。!！?？'"“”‘’「」『』()（）《》〈〉\[\]【】&＆~～]/g, '');
 }
 function matchShowtimeFilm(m) {
@@ -2262,13 +2262,17 @@ const fmtMoney = n => n >= 1e8 ? `${(n / 1e8).toFixed(2)} 億` : n >= 1e4 ? `${M
 function renderBoxOffice() {
   loadBoxOffice();
   if (!BO.data) return BO.loading ? '<div class="spinner"></div>' : '<div class="empty">票房資料無法載入，請稍後再試</div>';
-  // 對應這一區場次的片（片名忽略標點比對）
-  const byTitle = new Map();
+  // 對應這一區場次的片：片名一樣（忽略標點），或 TMDB 編號一樣（影城會在片名後面加「彩蛋版【末日模式】」之類的字；比對得不太有把握的不用）
+  const byTitle = new Map(), byId = new Map(), sure = x => x?.id && !x.w ? x.id : 0;
   if (ST.data) {
     const up = upcoming();
-    for (const fid of new Set(up.map(s => s.f))) byTitle.set(normTitle(ST.data.filmById[fid].title), { fid, next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size });
+    for (const fid of new Set(up.map(s => s.f))) {
+      const x = { fid, next: up.find(s => s.f === fid), ths: new Set(up.filter(s => s.f === fid).map(s => s.t)).size }, id = sure(TM.data?.films[fid]);
+      byTitle.set(normTitle(ST.data.filmById[fid].title), x);
+      if (id && !(byId.get(id)?.ths >= x.ths)) byId.set(id, x);
+    }
   }
-  const all = BO.data.films.map(f => ({ ...f, tc: byTitle.get(normTitle(f.name)) }));
+  const all = BO.data.films.map(f => ({ ...f, tc: byTitle.get(normTitle(f.name)) || byId.get(sure(TM.data?.box[`${f.name}|${f.release}`])) }));
   const hasWeek = all.some(f => f.week != null);
   const sorted = [...all].sort((a, b) => hasWeek ? (b.week ?? -1) - (a.week ?? -1) || b.total - a.total : b.total - a.total);
   // 本週票房（全國，這一期有賣票的片）依本週排；這一區上映中（這一區有場次的片）、全部依累計排

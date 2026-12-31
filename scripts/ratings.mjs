@@ -43,6 +43,7 @@ async function atmoviesInfo(fid, title) {
   const full = decode(t.replace(/\s*@movies.*$/, ''));
   // <title> 是「中文片名 英文片名」，去掉中文部分就是英文片名
   let en = full.startsWith(title) ? full.slice(title.length).trim() : (full.match(/[A-Za-z0-9][^㐀-鿿]*$/)?.[0] || '').trim();
+  en = en.replace(/^.*[\u3400-\u9fff][^A-Za-z\d]*/, '');      // 開眼的中文片名比較長：「憤怒鳥玩電影3」後面還有「：全家總動員」
   if (!/[A-Za-z]/.test(en)) en = '';
   const imdb = html.match(/imdb\.com\/title\/(tt\d+)/)?.[1] || '';
   const rel = html.match(/上映日期：(?:<[^>]+>)?\s*(\d{4})\/(\d{2})\/(\d{2})/);
