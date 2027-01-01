@@ -1,4 +1,4 @@
-{"updated":"2027-01-01T04:36:45.576Z","films":[
+{"updated":"2027-01-01T10:27:52.696Z","films":[
 {"id":"fbja36579933","title":"見晴世代","en":"Brand New Landscape","release":"2026-12-25","rating":"普遍級","runtime":115},
 {"id":"faen32557122","title":"憤怒鳥玩電影3","en":"The Angry Birds Movie 3","release":"2026-12-31","rating":"普遍級","runtime":98},
 {"id":"fcen38058097","title":"跑趴男孩","en":"Club Kid","release":"2026-12-31","rating":"輔15級","runtime":121},
@@ -44,10 +44,13 @@
 {"id":"fajp39110207","title":"亡妃的秘寶","en":"The Apothecary Diaries: The Late Lady's Treasure","release":"2027-01-29","rating":null,"runtime":null},
 {"id":"fnjp37518144","title":"復活後即刻面臨地球滅亡危機是也","en":"New Sgt. Frog the Movie: The Earth Is in Mortal Peril as Soon as We Come Back!","release":"2027-01-29","rating":null,"runtime":null},
 {"id":"facn47086850","title":"大錢入港","en":"ALL MONEY BACK MY HOME","release":"2027-02-03","rating":null,"runtime":null},
+{"id":"ftko96567590","title":"TWICE:","en":"THIS IS FOR... YOU","release":"2027-02-03","rating":"普遍級","runtime":110},
 {"id":"fien34512981","title":"冰原歷險記6","en":"Ice Age: Boiling Point","release":"2027-02-04","rating":null,"runtime":null},
 {"id":"fken33295857","title":"過勞死","en":"Karoshi","release":"2027-02-04","rating":null,"runtime":null},
+{"id":"flfr10569744","title":"再見露西","en":"Lucy Lost","release":"2027-02-04","rating":"普遍級","runtime":89},
 {"id":"fmcn32590700","title":"鬼見愁","en":"Most Wanted","release":"2027-02-04","rating":null,"runtime":null},
 {"id":"fgcn41618968","title":"我的棋王爺爺","en":"The Grandmaster's Gift","release":"2027-02-06","rating":null,"runtime":null},
+{"id":"fcfr39328391","title":"愛的勇者","en":"Coward","release":"2027-02-10","rating":null,"runtime":120},
 {"id":"feen37363222","title":"艾爾西諾","en":"Elsinore","release":"2027-02-10","rating":null,"runtime":null},
 {"id":"fnen99077514","title":"納尼亞：魔法師的外甥","en":"Narnia: The Magician's Nephew","release":"2027-02-10","rating":null,"runtime":null},
 {"id":"fwjp31970593","title":"魔法使之夜","en":"Witch On The Noly Night","release":"2027-02-12","rating":null,"runtime":null}
